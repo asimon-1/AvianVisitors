@@ -8,6 +8,7 @@ import sys
 import tempfile
 import types
 import unittest
+from datetime import datetime, timezone
 from unittest import mock
 
 
@@ -124,6 +125,73 @@ class FrameBirdWeatherTests(unittest.TestCase):
         self.assertEqual(have, [rows[0]])
         self.assertEqual(missing, [rows[1]])
 
+    def test_zip_midnight_excludes_yesterday_and_never_uses_fallbacks(self):
+        today = datetime(2026, 12, 22, 15)
+        def timestamp(local):
+            return datetime.fromtimestamp(local.timestamp(), timezone.utc).isoformat()
+        def detection(local, sci, com):
+            return {"timestamp": timestamp(local), "species": {"scientificName": sci, "commonName": com}}
+        payload = {"data": {"detections": {"nodes": [
+            detection(datetime(2026, 12, 21, 23, 59), "Corvus brachyrhynchos", "American Crow"),
+            detection(datetime(2026, 12, 22, 0), "Passer domesticus", "House Sparrow"),
+            detection(datetime(2026, 12, 22, 10), "Passer domesticus", "House Sparrow"),
+            detection(datetime(2026, 12, 22, 11), "Missing bird", "Missing"),
+        ], "pageInfo": {"hasNextPage": False, "endCursor": None}}}}
+        forbidden = mock.Mock(side_effect=AssertionError("midnight mode used older fallback"))
+        with mock.patch.object(self.birdweather, "geocode", return_value=(1, 2)), \
+                mock.patch.object(self.birdweather, "_graphql", return_value=payload), \
+                mock.patch.object(self.birdweather, "triangulate", forbidden), \
+                mock.patch.object(self.birdweather, "ebird_nearby", forbidden):
+            rows = self.birdweather.species_for_zip_since_midnight(
+                "94107", radii=(15,), drawable={"passer-domesticus", "corvus-brachyrhynchos"}, today=today)
+        self.assertEqual(rows, [{"sci": "Passer domesticus", "com": "House Sparrow", "n": 2}])
+        forbidden.assert_not_called()
+
+    def test_zip_midnight_empty_today_is_success_but_bad_detection_data_fails(self):
+        today = datetime(2026, 12, 22, 15)
+        prior = datetime.fromtimestamp(datetime(2026, 12, 21, 12).timestamp(), timezone.utc).isoformat()
+        yesterday = {"data": {"detections": {"nodes": [
+            {"timestamp": prior, "species": {"scientificName": "Passer domesticus"}},
+        ], "pageInfo": {"hasNextPage": False, "endCursor": None}}}}
+        with mock.patch.object(self.birdweather, "_graphql", return_value=yesterday):
+            self.assertEqual(self.birdweather._today_counts(1, 2, 15, today, 20), [])
+        for payload in ({"data": {}}, {"data": {"detections": None}},
+                        {"data": {"detections": {"nodes": []}}},
+                        {"data": {"detections": {"nodes": [None], "pageInfo": {"hasNextPage": False}}}}):
+            with self.subTest(payload=payload), \
+                    mock.patch.object(self.birdweather, "_graphql", return_value=payload), \
+                    self.assertRaises(self.birdweather.BirdWeatherError):
+                self.birdweather._today_counts(1, 2, 15, today, 20)
+        with mock.patch.object(self.birdweather, "_graphql", side_effect=self.birdweather.BirdWeatherError("offline")), \
+                self.assertRaises(self.birdweather.BirdWeatherError):
+            self.birdweather._today_counts(1, 2, 15, today, 20)
+
+    def test_zip_midnight_expands_radius_and_keeps_sampled_date(self):
+        counts = [[], [{"sci": "Passer domesticus", "com": "House Sparrow", "n": 2}]]
+        today = datetime(2026, 12, 22, 15)
+        with mock.patch.object(self.birdweather, "geocode", return_value=(1, 2)), \
+                mock.patch.object(self.birdweather, "_today_counts", side_effect=counts) as detections:
+            rows = self.birdweather.species_for_zip_since_midnight(
+                "94107", radii=(15, 30), drawable={"passer-domesticus"}, today=today)
+        self.assertEqual(rows, counts[1])
+        self.assertEqual([call.args[2] for call in detections.call_args_list], [15, 30])
+        self.assertEqual([call.args[3] for call in detections.call_args_list], [today, today])
+
+    def test_zip_midnight_paginates_detections_and_rejects_stuck_cursor(self):
+        pages = [
+            {"data": {"detections": {"nodes": [], "pageInfo": {"hasNextPage": True, "endCursor": "next"}}}},
+            {"data": {"detections": {"nodes": [], "pageInfo": {"hasNextPage": False, "endCursor": None}}}},
+        ]
+        with mock.patch.object(self.birdweather, "_graphql", side_effect=pages) as graphql:
+            self.assertEqual(self.birdweather._today_counts(1, 2, 15, datetime(2026, 12, 22, 15), 20), [])
+        self.assertIsNone(graphql.call_args_list[0].kwargs["variables"]["after"])
+        self.assertEqual(graphql.call_args_list[1].kwargs["variables"]["after"], "next")
+        stuck = {"data": {"detections": {"nodes": [],
+                                      "pageInfo": {"hasNextPage": True, "endCursor": "next"}}}}
+        with mock.patch.object(self.birdweather, "_graphql", return_value=stuck), \
+                self.assertRaises(self.birdweather.BirdWeatherError):
+            self.birdweather._today_counts(1, 2, 15, datetime(2026, 12, 22, 15), 20)
+
     def test_strict_transport_rejects_errors_and_oversized_bodies(self):
         class Response:
             def __init__(self, body):
@@ -174,6 +242,22 @@ class FrameDisplayTests(unittest.TestCase):
             self.assertEqual(self.display.fetch_species(self.config(zip="94107")), [])
             zip_mode.assert_called_once_with("94107", country="us", days=7)
             station.assert_not_called()
+
+        with mock.patch.object(self.birdweather, "species_for_zip_since_midnight", return_value=[]) as midnight, \
+                mock.patch.object(self.birdweather, "species_for_zip") as rolling:
+            now = datetime(2026, 12, 22, 15)
+            cfg = self.config(zip="94107", bw_since_midnight=True, _bw_now=now)
+            self.assertEqual(self.display.fetch_species(cfg), [])
+            midnight.assert_called_once_with("94107", country="us", today=now)
+            rolling.assert_not_called()
+
+    def test_midnight_scope_changes_with_date_even_when_list_is_empty(self):
+        cfg = self.config(zip="94107", bw_since_midnight=True)
+        yesterday = self.display.signature([], self.display.birdweather_signature_scope(
+            {**cfg, "_bw_now": datetime(2026, 12, 21, 15)}))
+        today = self.display.signature([], self.display.birdweather_signature_scope(
+            {**cfg, "_bw_now": datetime(2026, 12, 22, 15)}))
+        self.assertNotEqual(yesterday, today)
 
     def test_display_rejects_ambiguous_or_missing_birdweather_locator(self):
         for cfg in (self.config(), self.config(zip="94107", bw_station_id="314")):

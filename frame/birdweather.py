@@ -17,6 +17,7 @@ import re
 import stat
 import urllib.parse
 import urllib.request
+from datetime import datetime
 
 BIRDWEATHER = "https://app.birdweather.com/graphql"
 GEOCODER = "https://api.zippopotam.us"
@@ -388,6 +389,79 @@ def species_for_zip(zip_code, country="us", target=10, days=7, radii=(15, 30, 50
         if len(eb) > len(found):
             found = eb
     found.sort(key=lambda s: -(s["n"] or 0))
+    return found[:target]
+
+
+def _today_counts(lat, lon, miles, today, timeout):
+    """Count detections after the frame's local midnight in a ZIP search box."""
+    (ne_lat, ne_lon), (sw_lat, sw_lon) = bbox(lat, lon, miles)
+    midnight = today.replace(hour=0, minute=0, second=0, microsecond=0)
+    hours = max(1, int((today.timestamp() - midnight.timestamp()) // 3600) + 2)
+    query = """
+query FrameToday($after: String, $period: InputDuration!) {
+  detections(ne: {lat: %f, lon: %f}, sw: {lat: %f, lon: %f},
+             period: $period, first: 200, after: $after) {
+    nodes { timestamp species { commonName scientificName } }
+    pageInfo { hasNextPage endCursor }
+  }
+}
+""".strip() % (ne_lat, ne_lon, sw_lat, sw_lon)
+    found = {}
+    cursor = None
+    seen_cursors = set()
+    while True:
+        payload = _graphql(query, timeout, variables={
+            "after": cursor, "period": {"count": hours, "unit": "hour"},
+        }, strict=True)
+        connection = payload["data"].get("detections")
+        if not isinstance(connection, dict) or not isinstance(connection.get("nodes"), list):
+            raise BirdWeatherError("BirdWeather returned an invalid detection list")
+        page = connection.get("pageInfo")
+        if not isinstance(page, dict) or not isinstance(page.get("hasNextPage"), bool):
+            raise BirdWeatherError("BirdWeather returned invalid detection pagination")
+        for row in connection["nodes"]:
+            if not isinstance(row, dict) or not isinstance(row.get("timestamp"), str):
+                raise BirdWeatherError("BirdWeather returned an invalid detection")
+            sp = row.get("species")
+            if not isinstance(sp, dict) or not isinstance(sp.get("scientificName"), str) or not sp["scientificName"].strip():
+                raise BirdWeatherError("BirdWeather returned an invalid detection species")
+            try:
+                when = datetime.fromisoformat(row["timestamp"])
+            except ValueError as exc:
+                raise BirdWeatherError("BirdWeather returned an invalid detection time") from exc
+            if when.tzinfo is None:
+                raise BirdWeatherError("BirdWeather returned a detection without a timezone")
+            if when.astimezone().date() != today.date():
+                continue
+            sci = sp["scientificName"]
+            com = sp.get("commonName") or sci
+            if not isinstance(com, str):
+                raise BirdWeatherError("BirdWeather returned an invalid detection species name")
+            item = found.setdefault(sci, {"sci": sci, "com": com, "n": 0})
+            item["n"] += 1
+        if not page["hasNextPage"]:
+            break
+        next_cursor = page.get("endCursor")
+        if not isinstance(next_cursor, str) or not next_cursor or next_cursor in seen_cursors:
+            raise BirdWeatherError("BirdWeather detection pagination did not advance")
+        seen_cursors.add(next_cursor)
+        cursor = next_cursor
+    return sorted(found.values(), key=lambda item: -item["n"])
+
+
+def species_for_zip_since_midnight(zip_code, country="us", target=10,
+                                   radii=(15, 30, 50), apt_js=APT_JS,
+                                   timeout=20, drawable=None, today=None):
+    """Drawable BirdWeather detections dated today near a ZIP, with no older fallback."""
+    today = today or datetime.now()
+    lat, lon = geocode(zip_code, country, timeout)
+    have = drawable_slugs(apt_js) if drawable is None else frozenset(drawable)
+    found = []
+    for miles in radii:
+        found = [s for s in _today_counts(lat, lon, miles, today, timeout)
+                 if slugify(s["sci"]) in have]
+        if len(found) >= target:
+            break
     return found[:target]
 
 

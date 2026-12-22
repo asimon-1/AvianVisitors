@@ -45,6 +45,7 @@ DEFAULTS = {
     "zip": "",              # BirdWeather ZIP / postal code (use one locator only)
     "bw_station_id": "",    # public BirdWeather station ID (use instead of zip)
     "bw_days": 7,           # BirdWeather lookback window, in days
+    "bw_since_midnight": False,  # ZIP mode: only today's dated BirdWeather detections
     "bw_country": "us",     # geocoder country for the ZIP
     "hours": 24,
     "image": "",            # local PNG written by the shooter
@@ -125,6 +126,11 @@ def birdweather_locator(cfg):
 
 def birdweather_signature_scope(cfg):
     kind, value = birdweather_locator(cfg)
+    if cfg.get("bw_since_midnight"):
+        if kind != "zip":
+            raise ValueError("bw_since_midnight requires a BirdWeather ZIP")
+        today = cfg.get("_bw_now") or datetime.now()
+        return f"birdweather:zip:{cfg['bw_country']}:{value}:today:{today.date().isoformat()}"
     if kind == "station":
         return f"birdweather:station:{value}:days:{cfg['bw_days']}"
     return f"birdweather:zip:{cfg['bw_country']}:{value}:days:{cfg['bw_days']}"
@@ -138,6 +144,14 @@ def fetch_species(cfg, auth=None, drawable=None):
         import birdweather
         kind, value = birdweather_locator(cfg)
         inventory = {} if drawable is None else {"drawable": drawable}
+        if cfg.get("bw_since_midnight"):
+            if kind != "zip":
+                raise ValueError("bw_since_midnight requires a BirdWeather ZIP")
+            return birdweather.species_for_zip_since_midnight(
+                value, country=cfg["bw_country"],
+                today=cfg.get("_bw_now") or datetime.now(),
+                **inventory,
+            )
         if kind == "station":
             return birdweather.species_for_station(
                 value, days=cfg["bw_days"], **inventory
@@ -430,6 +444,8 @@ def obtain_image(cfg, species=None, bundle=None, *, capture=None):
 
 def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     now = time.time()
+    if cfg.get("species_source") == "birdweather" and cfg.get("bw_since_midnight"):
+        cfg = {**cfg, "_bw_now": datetime.fromtimestamp(now)}
     date_scope = ""
     title = cfg.get("shoot_title")
     if isinstance(title, str) and "{date}" in title and (

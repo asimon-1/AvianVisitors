@@ -20,6 +20,7 @@ shoot = true
 # zip = "94107"
 # bw_station_id = "12345"  # public number at the end of the station-page URL; use instead of zip
 # bw_days = 7          # BirdWeather lookback window, in days
+# bw_since_midnight = true  # ZIP mode only: show detections since local midnight instead of bw_days
 # bw_country = "us"    # geocoder country for the ZIP
 # shoot = true         # this Pi renders the collage
 
