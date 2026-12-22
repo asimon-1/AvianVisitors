@@ -30,8 +30,9 @@ def save_png_atomic(image, destination):
     if previous is not None and not stat.S_ISREG(previous.st_mode):
         raise ValueError("PNG destination must be a regular file")
     image.load()
-    fd, pending = tempfile.mkstemp(prefix=f".{destination.name}.", suffix=".tmp",
-                                   dir=destination.parent)
+    fd, pending = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent
+    )
     try:
         with os.fdopen(fd, "w+b") as stream:
             image.save(stream, format="PNG")
@@ -44,7 +45,10 @@ def save_png_atomic(image, destination):
             stream.seek(0)
             with Image.open(stream) as check:
                 check.load()
-            if previous is not None and os.fstat(stream.fileno()).st_gid != previous.st_gid:
+            if (
+                previous is not None
+                and os.fstat(stream.fileno()).st_gid != previous.st_gid
+            ):
                 try:
                     os.fchown(stream.fileno(), -1, previous.st_gid)
                 except PermissionError:
@@ -52,7 +56,9 @@ def save_png_atomic(image, destination):
                         raise
                     # The station owner need not belong to caddy; installed
                     # web users also have access through the station group.
-            os.fchmod(stream.fileno(), stat.S_IMODE(previous.st_mode) if previous else 0o644)
+            os.fchmod(
+                stream.fileno(), stat.S_IMODE(previous.st_mode) if previous else 0o644
+            )
             os.fsync(stream.fileno())
         if destination.is_symlink():
             raise ValueError("PNG destination must not be a symlink")

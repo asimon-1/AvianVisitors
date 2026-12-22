@@ -17,9 +17,9 @@ import datetime as dt
 import fcntl
 import hashlib
 import http.client
+import importlib.util
 import io
 import ipaddress
-import importlib.util
 import json
 import os
 import re
@@ -34,8 +34,9 @@ import urllib.parse
 import urllib.request
 import uuid
 import warnings
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any
 
 try:
     import tomllib
@@ -52,9 +53,11 @@ CATALOG_FORMAT = "avian-visitors-bundle-catalog"
 VENDOR_CATALOG_FORMAT = "avian-visitors-frame-bundle-catalog"
 MANIFEST_FORMAT = "avian-visitors-asset-pack"
 WOODBLOCK_EXTENSIONS = {
-    ("community-roquealonso-e824a0e5dde69d4b", "1.0.0",
-     "daf6765916d9beab9bed59a9fd38a10806017d7134744e1101569d60acadf583"):
-        ("019d21f5f54b1a68a4510b089544eb7316a3db54dfd37fc129b950eeeffa591f", 131283),
+    (
+        "community-roquealonso-e824a0e5dde69d4b",
+        "1.0.0",
+        "daf6765916d9beab9bed59a9fd38a10806017d7134744e1101569d60acadf583",
+    ): ("019d21f5f54b1a68a4510b089544eb7316a3db54dfd37fc129b950eeeffa591f", 131283),
 }
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,79}$")
 VERSION_RE = re.compile(
@@ -81,7 +84,9 @@ CONFIG_MAX = 256 * 1024
 SELECTION_MAX = 2 * 1024 * 1024
 DEFAULT_CONFIG = "~/.birdframe/config.toml"
 DEFAULT_BUNDLE_ROOT = "~/.birdframe/bundles"
-LICENSES = frozenset({"CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-SA-4.0", "LicenseRef-NoC-US"})
+LICENSES = frozenset(
+    {"CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-SA-4.0", "LicenseRef-NoC-US"}
+)
 
 
 class BundleError(RuntimeError):
@@ -127,7 +132,11 @@ def _checked_id(value: Any) -> str:
 
 
 def _checked_version(value: Any) -> str:
-    if not isinstance(value, str) or len(value) > 64 or VERSION_RE.fullmatch(value) is None:
+    if (
+        not isinstance(value, str)
+        or len(value) > 64
+        or VERSION_RE.fullmatch(value) is None
+    ):
         raise BundleError("bundle version is invalid", "invalid_version")
     prerelease = value.split("+", 1)[0].partition("-")[2]
     if prerelease and any(
@@ -291,7 +300,9 @@ def _checked_url(value: Any, label: str) -> str:
         or "\x00" in decoded
         or any(part in {".", ".."} for part in decoded.split("/"))
     ):
-        raise BundleError(f"{label} is not an Avian Visitors checksum route", "invalid_url")
+        raise BundleError(
+            f"{label} is not an Avian Visitors checksum route", "invalid_url"
+        )
     return urllib.parse.urlunsplit(parsed)
 
 
@@ -308,10 +319,10 @@ def _catalog_timestamp(value: Any) -> dt.datetime:
         raise BundleError("catalog date is invalid", "invalid_catalog")
     try:
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
-            return dt.datetime.combine(dt.date.fromisoformat(value), dt.time(), dt.timezone.utc)
+            return dt.datetime.combine(dt.date.fromisoformat(value), dt.time(), dt.UTC)
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z", value):
             return dt.datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ").replace(
-                tzinfo=dt.timezone.utc
+                tzinfo=dt.UTC
             )
     except ValueError as error:
         raise BundleError("catalog date is invalid", "invalid_catalog") from error
@@ -358,7 +369,9 @@ def _load_frame_config(config_path: Path | None = None) -> dict[str, Any]:
         try:
             value = tomllib.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
-            raise BundleError("frame config is invalid", "invalid_configuration") from error
+            raise BundleError(
+                "frame config is invalid", "invalid_configuration"
+            ) from error
         if not isinstance(value, dict):
             raise BundleError("frame config is invalid", "invalid_configuration")
         return value
@@ -368,24 +381,38 @@ def _load_frame_config(config_path: Path | None = None) -> dict[str, Any]:
 def _load_checkout_module(name: str, path: Path) -> Any:
     spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
-        raise BundleError("the frame location helper is unavailable", "location_unavailable")
+        raise BundleError(
+            "the frame location helper is unavailable", "location_unavailable"
+        )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
 def _selection_species(value: Any, maximum: int = 12000) -> list[str]:
-    if not isinstance(value, list) or not 1 <= len(value) <= maximum or any(
-        not isinstance(name, str) or SCI_RE.fullmatch(name) is None for name in value
-    ) or value != sorted(set(value)):
+    if (
+        not isinstance(value, list)
+        or not 1 <= len(value) <= maximum
+        or any(
+            not isinstance(name, str) or SCI_RE.fullmatch(name) is None
+            for name in value
+        )
+        or value != sorted(set(value))
+    ):
         raise BundleError("the location species list is invalid", "invalid_selection")
     return value
 
 
 def _selection_basis(value: Any) -> dict[str, Any]:
-    if not isinstance(value, dict) or set(value) != {"schema_version", "species", "basis_sha256"} or \
-            type(value["schema_version"]) is not int or value["schema_version"] != 1:
-        raise BundleError("the location species response is invalid", "invalid_selection")
+    if (
+        not isinstance(value, dict)
+        or set(value) != {"schema_version", "species", "basis_sha256"}
+        or type(value["schema_version"]) is not int
+        or value["schema_version"] != 1
+    ):
+        raise BundleError(
+            "the location species response is invalid", "invalid_selection"
+        )
     return {
         "schema_version": 1,
         "species": _selection_species(value["species"]),
@@ -395,43 +422,77 @@ def _selection_basis(value: Any) -> dict[str, Any]:
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, request, response, code, message, headers, new_url):
-        raise BundleError("the station location endpoint redirected", "location_unavailable")
+        raise BundleError(
+            "the station location endpoint redirected", "location_unavailable"
+        )
 
 
 def _mirror_selection_basis(config: dict[str, Any]) -> dict[str, Any] | None:
     base = config.get("base_url", "http://birdnet.local")
-    if not isinstance(base, str) or any(character in base for character in "\\\r\n\x00"):
+    if not isinstance(base, str) or any(
+        character in base for character in "\\\r\n\x00"
+    ):
         raise BundleError("the station URL is invalid", "invalid_configuration")
     try:
         parsed = urllib.parse.urlsplit(base)
         parsed.port
     except ValueError as error:
-        raise BundleError("the station URL is invalid", "invalid_configuration") from error
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username is not None or \
-            parsed.password is not None or parsed.query or parsed.fragment:
+        raise BundleError(
+            "the station URL is invalid", "invalid_configuration"
+        ) from error
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
         raise BundleError("the station URL is invalid", "invalid_configuration")
-    request = urllib.request.Request(base.rstrip("/") + "/avian/api/bundle-species.php", headers={
-        "Accept": "application/json", "User-Agent": "AvianVisitors-frame/1.0",
-    })
+    request = urllib.request.Request(
+        base.rstrip("/") + "/avian/api/bundle-species.php",
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "AvianVisitors-frame/1.0",
+        },
+    )
     if config.get("basic_user"):
-        credentials = f"{config['basic_user']}:{config.get('basic_pass') or ''}".encode()
-        request.add_header("Authorization", "Basic " + base64.b64encode(credentials).decode())
+        credentials = (
+            f"{config['basic_user']}:{config.get('basic_pass') or ''}".encode()
+        )
+        request.add_header(
+            "Authorization", "Basic " + base64.b64encode(credentials).decode()
+        )
     try:
         opener = urllib.request.build_opener(_NoRedirect())
         with opener.open(request, timeout=30) as response:
             raw = response.read(SELECTION_MAX + 1)
         if len(raw) > SELECTION_MAX:
-            raise BundleError("the station species response is too large", "location_unavailable")
+            raise BundleError(
+                "the station species response is too large", "location_unavailable"
+            )
         value = _json(raw, "station species response")
-        if set(value) != {"ok", "schema_version", "species", "basis_sha256"} or value["ok"] is not True:
-            raise BundleError("the station species response is invalid", "location_unavailable")
+        if (
+            set(value) != {"ok", "schema_version", "species", "basis_sha256"}
+            or value["ok"] is not True
+        ):
+            raise BundleError(
+                "the station species response is invalid", "location_unavailable"
+            )
         if type(value["schema_version"]) is not int or value["schema_version"] != 1:
-            raise BundleError("the station species response is invalid", "location_unavailable")
+            raise BundleError(
+                "the station species response is invalid", "location_unavailable"
+            )
         if value["species"] is None and value["basis_sha256"] is None:
             return None
-        return _selection_basis({key: item for key, item in value.items() if key != "ok"})
+        return _selection_basis(
+            {key: item for key, item in value.items() if key != "ok"}
+        )
     except Exception as error:
-        raise BundleError("the station location could not be resolved; retry or use --all-species", "location_unavailable") from error
+        raise BundleError(
+            "the station location could not be resolved; retry or use --all-species",
+            "location_unavailable",
+        ) from error
 
 
 def _resolve_selection_basis(config: dict[str, Any]) -> dict[str, Any] | None:
@@ -443,39 +504,69 @@ def _resolve_selection_basis(config: dict[str, Any]) -> dict[str, Any] | None:
         has_station = station not in (None, "", 0)
         has_postal = isinstance(postal, str) and bool(postal.strip())
         if has_station and has_postal:
-            raise BundleError("BirdWeather config must use either bw_station_id or zip", "invalid_configuration")
+            raise BundleError(
+                "BirdWeather config must use either bw_station_id or zip",
+                "invalid_configuration",
+            )
         if not has_station and not has_postal:
             return None
         try:
             days = config.get("bw_days", 7)
             if type(days) is not int or not 1 <= days <= 365:
-                raise BundleError("BirdWeather days must be from 1 through 365", "invalid_configuration")
+                raise BundleError(
+                    "BirdWeather days must be from 1 through 365",
+                    "invalid_configuration",
+                )
             if has_station:
                 latitude, longitude = weather.station_location(station)
             else:
-                latitude, longitude = weather.geocode(postal.strip(), config.get("bw_country", "us"))
-            helper = _load_checkout_module("avian_frame_bundle_species", frame.parent / "avian" / "scripts" / "bundle_species.py")
-            basis = _selection_basis(helper.annual_species(latitude, longitude, frame.parent / "model"))
+                latitude, longitude = weather.geocode(
+                    postal.strip(), config.get("bw_country", "us")
+                )
+            helper = _load_checkout_module(
+                "avian_frame_bundle_species",
+                frame.parent / "avian" / "scripts" / "bundle_species.py",
+            )
+            basis = _selection_basis(
+                helper.annual_species(latitude, longitude, frame.parent / "model")
+            )
             observations = (
                 [weather.top_species_for_station(station, days=days, limit=200)]
-                if has_station else
-                [weather.top_species(latitude, longitude, miles, days=days, limit=200) for miles in (15, 30, 50)]
+                if has_station
+                else [
+                    weather.top_species(
+                        latitude, longitude, miles, days=days, limit=200
+                    )
+                    for miles in (15, 30, 50)
+                ]
             )
             extras: set[str] = set()
             for rows in observations:
                 if not isinstance(rows, list) or len(rows) > 200:
-                    raise BundleError("BirdWeather returned an invalid species list", "location_unavailable")
+                    raise BundleError(
+                        "BirdWeather returned an invalid species list",
+                        "location_unavailable",
+                    )
                 for row in rows:
                     name = row.get("sci") if isinstance(row, dict) else None
                     if isinstance(name, str) and SCI_RE.fullmatch(name):
                         extras.add(name)
-            return _selection_basis({
-                "schema_version": 1,
-                "species": sorted(set(basis["species"]) | extras),
-                "basis_sha256": _sha(_canonical({"model": basis["basis_sha256"], "extras": sorted(extras)})),
-            })
+            return _selection_basis(
+                {
+                    "schema_version": 1,
+                    "species": sorted(set(basis["species"]) | extras),
+                    "basis_sha256": _sha(
+                        _canonical(
+                            {"model": basis["basis_sha256"], "extras": sorted(extras)}
+                        )
+                    ),
+                }
+            )
         except Exception as error:
-            raise BundleError("the frame location could not be resolved; retry or use --all-species", "location_unavailable") from error
+            raise BundleError(
+                "the frame location could not be resolved; retry or use --all-species",
+                "location_unavailable",
+            ) from error
     if config.get("shoot") is True:
         return _mirror_selection_basis(config)
     return None
@@ -492,7 +583,9 @@ def _safe_dir(path: Path, *, create: bool = False, mode: int = 0o700) -> None:
     try:
         info = path.lstat()
     except OSError as error:
-        raise BundleError("bundle storage is unavailable", "storage_unavailable") from error
+        raise BundleError(
+            "bundle storage is unavailable", "storage_unavailable"
+        ) from error
     if (
         not stat.S_ISDIR(info.st_mode)
         or stat.S_ISLNK(info.st_mode)
@@ -618,7 +711,9 @@ def _exchange_directories(first: Path, second: Path) -> None:
 
 def _atomic(path: Path, raw: bytes, mode: int = 0o600) -> None:
     _safe_dir(path.parent)
-    descriptor, temporary = tempfile.mkstemp(prefix="." + path.name + ".", dir=path.parent)
+    descriptor, temporary = tempfile.mkstemp(
+        prefix="." + path.name + ".", dir=path.parent
+    )
     temporary_path = Path(temporary)
     try:
         os.fchmod(descriptor, mode)
@@ -643,7 +738,9 @@ def _atomic(path: Path, raw: bytes, mode: int = 0o600) -> None:
 def operation_lock(root: Path) -> Iterable[None]:
     _ensure_root(root)
     path = root / "operation.lock"
-    descriptor = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    descriptor = os.open(
+        path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600
+    )
     try:
         before = path.lstat()
         info = os.fstat(descriptor)
@@ -681,12 +778,16 @@ def _public_addresses(host: str) -> list[str]:
     try:
         records = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     except socket.gaierror as error:
-        raise BundleError("bundle host could not be resolved", "download_failed") from error
+        raise BundleError(
+            "bundle host could not be resolved", "download_failed"
+        ) from error
     result: list[str] = []
     for record in records:
         address = str(ipaddress.ip_address(record[4][0]))
         if not ipaddress.ip_address(address).is_global:
-            raise BundleError("bundle host resolved to a private address", "unsafe_download")
+            raise BundleError(
+                "bundle host resolved to a private address", "unsafe_download"
+            )
         if address not in result:
             result.append(address)
     if not result:
@@ -700,7 +801,9 @@ def _dev_download(url: str) -> bytes | None:
         return None
     root = Path(configured)
     if not root.is_absolute():
-        raise BundleError("developer bundle root must be absolute", "invalid_configuration")
+        raise BundleError(
+            "developer bundle root must be absolute", "invalid_configuration"
+        )
     if url == CATALOG_URL:
         path = root / "catalog.json"
         maximum = CATALOG_MAX
@@ -742,15 +845,24 @@ def _download(url: str, maximum: int, expected: int | None = None) -> bytes:
             response = connection.getresponse()
             if response.status != 200:
                 response.read(4096)
-                raise BundleError("bundle download was not available", "download_failed")
-            media_type = (response.getheader("Content-Type") or "").split(";", 1)[0].strip().lower()
+                raise BundleError(
+                    "bundle download was not available", "download_failed"
+                )
+            media_type = (
+                (response.getheader("Content-Type") or "")
+                .split(";", 1)[0]
+                .strip()
+                .lower()
+            )
             allowed_media = (
                 {"image/png", "application/octet-stream"}
                 if parsed.path.endswith(".png")
                 else {"application/json", "application/octet-stream"}
             )
             if media_type not in allowed_media:
-                raise BundleError("bundle response has the wrong media type", "invalid_response")
+                raise BundleError(
+                    "bundle response has the wrong media type", "invalid_response"
+                )
             declared = response.getheader("Content-Length")
             if declared is not None and (
                 not declared.isdigit()
@@ -792,7 +904,9 @@ def _validate_catalog_manifest(value: Any) -> dict[str, Any]:
         or not isinstance(size, int)
         or not 2 <= size <= MANIFEST_MAX
     ):
-        raise BundleError("catalog manifest is not checksum-addressed", "invalid_catalog")
+        raise BundleError(
+            "catalog manifest is not checksum-addressed", "invalid_catalog"
+        )
     return {"url": url, "sha256": digest, "bytes": size}
 
 
@@ -806,9 +920,7 @@ def _validate_catalog_preview(value: Any) -> dict[str, Any]:
         "catalog preview",
         "invalid_catalog",
     )
-    scientific = _checked_name(
-        value["scientific_name"], "preview scientific name", 163
-    )
+    scientific = _checked_name(value["scientific_name"], "preview scientific name", 163)
     size = value["bytes"]
     if (
         SCI_RE.fullmatch(scientific) is None
@@ -832,16 +944,33 @@ def _validate_catalog_preview(value: Any) -> dict[str, Any]:
 
 def _validate_community_pack(source: dict[str, Any]) -> dict[str, Any]:
     required = {
-        "id", "version", "name", "description", "creator", "repository_url",
-        "coverage", "style", "species_count", "species", "review",
-        "availability", "manifest", "archive_bytes", "previews", "license",
+        "id",
+        "version",
+        "name",
+        "description",
+        "creator",
+        "repository_url",
+        "coverage",
+        "style",
+        "species_count",
+        "species",
+        "review",
+        "availability",
+        "manifest",
+        "archive_bytes",
+        "previews",
+        "license",
     }
     _exact_keys(source, required, set(), "community catalog row", "invalid_catalog")
     pack_id = _checked_id(source["id"])
     if pack_id.startswith("official-"):
-        raise BundleError("community catalog used the official namespace", "catalog_collision")
+        raise BundleError(
+            "community catalog used the official namespace", "catalog_collision"
+        )
     if source["review"] != "community" or source["availability"] != "installable":
-        raise BundleError("community catalog row is not community-installable", "invalid_catalog")
+        raise BundleError(
+            "community catalog row is not community-installable", "invalid_catalog"
+        )
     if not isinstance(source["license"], str) or source["license"] not in LICENSES:
         raise BundleError("bundle license is unsupported", "invalid_catalog")
 
@@ -873,7 +1002,9 @@ def _validate_community_pack(source: dict[str, Any]) -> dict[str, Any]:
         "invalid_catalog",
     )
     raw_species = source["species"]
-    species = _checked_string_list(raw_species, "catalog species", SPECIES_MAX, 163, SCI_RE)
+    species = _checked_string_list(
+        raw_species, "catalog species", SPECIES_MAX, 163, SCI_RE
+    )
     count = source["species_count"]
     if (
         not species
@@ -964,7 +1095,10 @@ def _validate_catalog(
                 "invalid_catalog",
             )
             pack_id = _checked_id(source["id"])
-            if not pack_id.startswith("official-") or source["availability"] != "installable":
+            if (
+                not pack_id.startswith("official-")
+                or source["availability"] != "installable"
+            ):
                 raise BundleError("vendored bundle row is invalid", "invalid_catalog")
             pack = {
                 "id": pack_id,
@@ -992,10 +1126,12 @@ def _vendor_catalog() -> dict[str, Any]:
 
 
 def _reject_future_catalog(catalog: dict[str, Any]) -> None:
-    if _catalog_timestamp(catalog["updated"]) > dt.datetime.now(
-        dt.timezone.utc
-    ) + dt.timedelta(days=1):
-        raise BundleError("community catalog date is too far in the future", "catalog_future")
+    if _catalog_timestamp(catalog["updated"]) > dt.datetime.now(dt.UTC) + dt.timedelta(
+        days=1
+    ):
+        raise BundleError(
+            "community catalog date is too far in the future", "catalog_future"
+        )
 
 
 def _catalog_history_path(root: Path) -> Path:
@@ -1029,23 +1165,27 @@ def _load_catalog_history(root: Path) -> tuple[dict[str, Any], bool]:
         or value["format_version"] != 1
         or not isinstance(value["ids"], dict)
     ):
-        raise BundleError("community catalog bindings are invalid", "invalid_catalog_history")
+        raise BundleError(
+            "community catalog bindings are invalid", "invalid_catalog_history"
+        )
     normalized = _empty_catalog_history()
     updated = value["updated"]
     catalog_digest = value["catalog_sha256"]
     if (updated is None) != (catalog_digest is None):
-        raise BundleError("community catalog bindings are invalid", "invalid_catalog_history")
+        raise BundleError(
+            "community catalog bindings are invalid", "invalid_catalog_history"
+        )
     if updated is not None:
         _catalog_timestamp(updated)
         normalized["updated"] = updated
-        normalized["catalog_sha256"] = _checked_hash(
-            catalog_digest, "catalog SHA-256"
-        )
+        normalized["catalog_sha256"] = _checked_hash(catalog_digest, "catalog SHA-256")
     total = 0
     for raw_id, raw_record in value["ids"].items():
         pack_id = _checked_id(raw_id)
         if pack_id.startswith("official-") or not isinstance(raw_record, dict):
-            raise BundleError("community catalog bindings are invalid", "invalid_catalog_history")
+            raise BundleError(
+                "community catalog bindings are invalid", "invalid_catalog_history"
+            )
         _exact_keys(
             raw_record,
             {"highest_version", "versions"},
@@ -1054,8 +1194,13 @@ def _load_catalog_history(root: Path) -> tuple[dict[str, Any], bool]:
             "invalid_catalog_history",
         )
         highest = _checked_version(raw_record["highest_version"])
-        if not isinstance(raw_record["versions"], dict) or highest not in raw_record["versions"]:
-            raise BundleError("community catalog bindings are invalid", "invalid_catalog_history")
+        if (
+            not isinstance(raw_record["versions"], dict)
+            or highest not in raw_record["versions"]
+        ):
+            raise BundleError(
+                "community catalog bindings are invalid", "invalid_catalog_history"
+            )
         versions: dict[str, str] = {}
         highest_key = _version_key(highest)
         precedence_seen: dict[tuple[Any, ...], str] = {}
@@ -1127,7 +1272,9 @@ def _record_catalog_bindings(
         precedence = _version_key(version)
         highest_precedence = _version_key(highest)
         if precedence < highest_precedence:
-            raise BundleError("community bundle version moved backwards", "catalog_rollback")
+            raise BundleError(
+                "community bundle version moved backwards", "catalog_rollback"
+            )
         if precedence == highest_precedence and version != highest:
             raise BundleError(
                 "community bundle precedence was rebound to new content",
@@ -1150,7 +1297,9 @@ def _record_catalog_bindings(
             record["highest_version"] = version
     raw = _canonical(history)
     if len(raw) > CATALOG_HISTORY_MAX:
-        raise BundleError("community catalog binding history is full", "catalog_history_full")
+        raise BundleError(
+            "community catalog binding history is full", "catalog_history_full"
+        )
     return history
 
 
@@ -1181,7 +1330,9 @@ def refresh_catalog(root: Path) -> dict[str, Any]:
         if new_time < old_time:
             raise BundleError("community catalog moved backwards", "catalog_rollback")
         if new_time == old_time and raw != previous_raw:
-            raise BundleError("community catalog changed without a new date", "catalog_equivocation")
+            raise BundleError(
+                "community catalog changed without a new date", "catalog_equivocation"
+            )
         previous_by_id = {pack["id"]: pack for pack in previous["packs"]}
         current_by_id = {pack["id"]: pack for pack in community["packs"]}
         for pack_id in previous_by_id.keys() & current_by_id.keys():
@@ -1189,11 +1340,10 @@ def refresh_catalog(root: Path) -> dict[str, Any]:
             old_precedence = _version_key(old_pack["version"])
             new_precedence = _version_key(new_pack["version"])
             if new_precedence < old_precedence:
-                raise BundleError("community bundle version moved backwards", "catalog_rollback")
-            if (
-                new_precedence == old_precedence
-                and new_pack != old_pack
-            ):
+                raise BundleError(
+                    "community bundle version moved backwards", "catalog_rollback"
+                )
+            if new_precedence == old_precedence and new_pack != old_pack:
                 raise BundleError(
                     "community bundle precedence was rebound to new content",
                     "catalog_rebinding",
@@ -1202,7 +1352,9 @@ def refresh_catalog(root: Path) -> dict[str, Any]:
     ids = {pack["id"] for pack in packs}
     for pack in community["packs"]:
         if pack["id"] in ids:
-            raise BundleError("community catalog shadows an official bundle", "catalog_collision")
+            raise BundleError(
+                "community catalog shadows an official bundle", "catalog_collision"
+            )
         packs.append(pack)
         ids.add(pack["id"])
     history, existed = _load_catalog_history(root)
@@ -1223,7 +1375,9 @@ def resolve_selector(catalog: dict[str, Any], selector: str) -> dict[str, Any]:
     if not isinstance(selector, str) or not selector or selector != selector.strip():
         raise BundleError("bundle selector is invalid", "invalid_selector")
     if ID_RE.fullmatch(selector):
-        match = next((pack for pack in catalog["packs"] if pack["id"] == selector), None)
+        match = next(
+            (pack for pack in catalog["packs"] if pack["id"] == selector), None
+        )
     else:
         url = _checked_url(selector, "bundle manifest URL")
         match = next(
@@ -1231,7 +1385,9 @@ def resolve_selector(catalog: dict[str, Any], selector: str) -> dict[str, Any]:
             None,
         )
     if match is None:
-        raise BundleError("bundle is not in the current trusted catalog", "unknown_bundle")
+        raise BundleError(
+            "bundle is not in the current trusted catalog", "unknown_bundle"
+        )
     return match
 
 
@@ -1246,7 +1402,11 @@ ALL_POSES = frozenset({"perched", "flight"}) | VARIANT_POSES
 def _pose_suffix(pose: str) -> str:
     if pose not in ALL_POSES:
         raise BundleError("invalid illustration choice", "invalid_manifest")
-    number = int(pose.split("-")[1]) if pose in VARIANT_POSES else (2 if pose == "flight" else 1)
+    number = (
+        int(pose.split("-")[1])
+        if pose in VARIANT_POSES
+        else (2 if pose == "flight" else 1)
+    )
     return f"-{number}" if number > 1 else ""
 
 
@@ -1259,17 +1419,34 @@ def _validate_manifest(raw: bytes, pack: dict[str, Any]) -> dict[str, Any]:
     _exact_keys(
         value,
         {
-            "format", "format_version", "id", "version", "name", "style",
-            "coverage", "species", "license", "attribution",
+            "format",
+            "format_version",
+            "id",
+            "version",
+            "name",
+            "style",
+            "coverage",
+            "species",
+            "license",
+            "attribution",
         },
         {"description", "provenance"},
         "bundle manifest",
         "invalid_manifest",
     )
-    if value["format"] != MANIFEST_FORMAT or type(value["format_version"]) is not int or value["format_version"] not in {1, 2}:
+    if (
+        value["format"] != MANIFEST_FORMAT
+        or type(value["format_version"]) is not int
+        or value["format_version"] not in {1, 2}
+    ):
         raise BundleError("bundle manifest format is unsupported", "invalid_manifest")
-    if _checked_id(value["id"]) != pack["id"] or _checked_version(value["version"]) != pack["version"]:
-        raise BundleError("manifest identity does not match the catalog", "identity_mismatch")
+    if (
+        _checked_id(value["id"]) != pack["id"]
+        or _checked_version(value["version"]) != pack["version"]
+    ):
+        raise BundleError(
+            "manifest identity does not match the catalog", "identity_mismatch"
+        )
 
     manifest_version = value["format_version"]
     allowed_poses = {"perched", "flight"} if manifest_version == 1 else VARIANT_POSES
@@ -1300,7 +1477,9 @@ def _validate_manifest(raw: bytes, pack: dict[str, Any]) -> dict[str, Any]:
     )
     coverage_type = coverage["type"]
     if not isinstance(coverage_type, str) or coverage_type not in {
-        "region", "global", "selection"
+        "region",
+        "global",
+        "selection",
     }:
         raise BundleError("manifest coverage is invalid", "invalid_manifest")
     region_codes = _checked_string_list(
@@ -1336,8 +1515,10 @@ def _validate_manifest(raw: bytes, pack: dict[str, Any]) -> dict[str, Any]:
         raise BundleError("manifest license is unsupported", "invalid_manifest")
     if manifest_version == 1 and spdx == "LicenseRef-NoC-US":
         raise BundleError("historical rights require manifest v2", "invalid_manifest")
-    if "file" in license_record and license_record["file"] and not isinstance(
-        license_record["file"], str
+    if (
+        "file" in license_record
+        and license_record["file"]
+        and not isinstance(license_record["file"], str)
     ):
         raise BundleError("manifest license file is invalid", "invalid_manifest")
 
@@ -1379,7 +1560,9 @@ def _validate_manifest(raw: bytes, pack: dict[str, Any]) -> dict[str, Any]:
             raise BundleError("manifest provenance is invalid", "invalid_manifest")
         model = _checked_optional_text(source_provenance.get("model"), "model", 100)
         if method in {"generated", "mixed"} and not model:
-            raise BundleError("generated manifest must identify its model", "invalid_manifest")
+            raise BundleError(
+                "generated manifest must identify its model", "invalid_manifest"
+            )
         provenance = {"method": method, "review": review, "model": model}
 
     species = value["species"]
@@ -1403,21 +1586,23 @@ def _validate_manifest(raw: bytes, pack: dict[str, Any]) -> dict[str, Any]:
             "manifest species row",
             "invalid_manifest",
         )
-        scientific = _checked_name(
-            bird["scientific_name"], "scientific name", 163
-        )
+        scientific = _checked_name(bird["scientific_name"], "scientific name", 163)
         if SCI_RE.fullmatch(scientific) is None:
             raise BundleError("manifest scientific name is invalid", "invalid_manifest")
         species_slug = _slug(scientific)
         if scientific in seen_species or species_slug in seen_species_slugs:
-            raise BundleError("manifest scientific name is repeated", "invalid_manifest")
+            raise BundleError(
+                "manifest scientific name is repeated", "invalid_manifest"
+            )
         seen_species.add(scientific)
         seen_species_slugs.add(species_slug)
         common_name = _checked_optional_public_text(
             bird.get("common_name"), "common name", 100
         )
         poses = bird["poses"]
-        if not isinstance(poses, list) or not 1 <= len(poses) <= (2 if manifest_version == 1 else 32):
+        if not isinstance(poses, list) or not 1 <= len(poses) <= (
+            2 if manifest_version == 1 else 32
+        ):
             raise BundleError("manifest poses are invalid", "invalid_manifest")
         pose_ids: set[str] = set()
         normalized_poses: list[dict[str, Any]] = []
@@ -1439,19 +1624,29 @@ def _validate_manifest(raw: bytes, pack: dict[str, Any]) -> dict[str, Any]:
             pose_ids.add(pose_id)
             expected_path = "illustrations/" + _pose_slug(scientific, pose_id) + ".png"
             if pose.get("file") != expected_path or expected_path in seen_paths:
-                raise BundleError("manifest pose path is not canonical", "invalid_manifest")
+                raise BundleError(
+                    "manifest pose path is not canonical", "invalid_manifest"
+                )
             seen_paths.add(expected_path)
             digest = _checked_hash(pose.get("sha256"), "illustration SHA-256")
             size = pose.get("bytes")
-            if isinstance(size, bool) or not isinstance(size, int) or not 67 <= size <= IMAGE_MAX:
-                raise BundleError("manifest illustration size is invalid", "invalid_manifest")
+            if (
+                isinstance(size, bool)
+                or not isinstance(size, int)
+                or not 67 <= size <= IMAGE_MAX
+            ):
+                raise BundleError(
+                    "manifest illustration size is invalid", "invalid_manifest"
+                )
             if digest in object_sizes and object_sizes[digest] != size:
                 raise BundleError("manifest object sizes disagree", "invalid_manifest")
             object_sizes[digest] = size
             total += size
             references += 1
             if references > SPECIES_MAX * 2:
-                raise BundleError("bundle has too many illustration choices", "bundle_too_large")
+                raise BundleError(
+                    "bundle has too many illustration choices", "bundle_too_large"
+                )
             if total > TOTAL_MAX:
                 raise BundleError("bundle is too large", "bundle_too_large")
             assets.setdefault(species_slug, {})[pose_id] = {
@@ -1503,20 +1698,24 @@ def _validate_manifest(raw: bytes, pack: dict[str, Any]) -> dict[str, Any]:
             or pack["license"] != spdx
             or pack["archive_bytes"] != total
         ):
-            raise BundleError("manifest metadata does not match the catalog", "manifest_mismatch")
+            raise BundleError(
+                "manifest metadata does not match the catalog", "manifest_mismatch"
+            )
         objects = {
             (item["scientific_name"], pose["id"]): (
-                item["common_name"], pose["sha256"], pose["bytes"]
+                item["common_name"],
+                pose["sha256"],
+                pose["bytes"],
             )
             for item in normalized_species
             for pose in item["poses"]
         }
         for preview in pack["previews"]:
             match = objects.get((preview["scientific_name"], preview["pose"]))
-            if match != (
-                preview["common_name"], preview["sha256"], preview["bytes"]
-            ):
-                raise BundleError("manifest preview does not match the catalog", "manifest_mismatch")
+            if match != (preview["common_name"], preview["sha256"], preview["bytes"]):
+                raise BundleError(
+                    "manifest preview does not match the catalog", "manifest_mismatch"
+                )
     return manifest
 
 
@@ -1524,7 +1723,9 @@ def _geometry(raw: bytes, label: str) -> tuple[list[int], dict[str, Any]]:
     try:
         from PIL import Image
     except ImportError as error:
-        raise BundleError("Pillow is required for bundle validation", "missing_dependency") from error
+        raise BundleError(
+            "Pillow is required for bundle validation", "missing_dependency"
+        ) from error
     if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
         raise BundleError(f"{label} is not a PNG", "invalid_png")
     previous = Image.MAX_IMAGE_PIXELS
@@ -1543,7 +1744,9 @@ def _geometry(raw: bytes, label: str) -> tuple[list[int], dict[str, Any]]:
                     or height > IMAGE_DIM_MAX
                     or width * height > IMAGE_PIXELS_MAX
                 ):
-                    raise BundleError(f"{label} dimensions are unsupported", "invalid_png")
+                    raise BundleError(
+                        f"{label} dimensions are unsupported", "invalid_png"
+                    )
                 image = source.convert("RGBA")
                 image.load()
     except BundleError:
@@ -1555,9 +1758,14 @@ def _geometry(raw: bytes, label: str) -> tuple[list[int], dict[str, Any]]:
     try:
         low, high = image.getchannel("A").getextrema()
         if low != 0 or high == 0:
-            raise BundleError(f"{label} must contain visible art and transparency", "invalid_png")
+            raise BundleError(
+                f"{label} must contain visible art and transparency", "invalid_png"
+            )
         dimensions_scale = 560 / max(width, height)
-        dimensions = [max(1, round(width * dimensions_scale)), max(1, round(height * dimensions_scale))]
+        dimensions = [
+            max(1, round(width * dimensions_scale)),
+            max(1, round(height * dimensions_scale)),
+        ]
         scale = 93 / max(width, height)
         mask = image.getchannel("A").resize(
             (max(1, round(width * scale)), max(1, round(height * scale))),
@@ -1600,7 +1808,9 @@ def _checked_geometry(dimensions: Any, mask: Any) -> None:
         or not isinstance(mask.get("bits"), str)
         or len(mask["bits"]) > 2048
     ):
-        raise BundleError("installed illustration geometry is invalid", "invalid_install")
+        raise BundleError(
+            "installed illustration geometry is invalid", "invalid_install"
+        )
     try:
         packed = base64.b64decode(mask["bits"], validate=True)
     except (ValueError, TypeError) as error:
@@ -1609,7 +1819,9 @@ def _checked_geometry(dimensions: Any, mask: Any) -> None:
         ) from error
     expected = (mask["w"] * mask["h"] + 7) // 8
     if len(packed) != expected or not any(packed):
-        raise BundleError("installed illustration geometry is invalid", "invalid_install")
+        raise BundleError(
+            "installed illustration geometry is invalid", "invalid_install"
+        )
 
 
 def _object_path(root: Path, digest: str) -> Path:
@@ -1621,32 +1833,65 @@ def _all_selection_basis() -> str:
 
 
 def _woodblock_extension(reference: dict) -> tuple[str, int] | None:
-    return WOODBLOCK_EXTENSIONS.get((reference["id"], reference["version"], reference["revision"]))
+    return WOODBLOCK_EXTENSIONS.get(
+        (reference["id"], reference["version"], reference["revision"])
+    )
 
 
-def _woodblock_source(reference: dict, sources: list[dict] | None = None) -> dict | None:
-    references = [{"id": source["id"], "version": source["version"], "revision": source["sha256"]}
-                  for source in sources] if sources else [reference]
+def _woodblock_source(
+    reference: dict, sources: list[dict] | None = None
+) -> dict | None:
+    references = (
+        [
+            {
+                "id": source["id"],
+                "version": source["version"],
+                "revision": source["sha256"],
+            }
+            for source in sources
+        ]
+        if sources
+        else [reference]
+    )
     return next((item for item in references if _woodblock_extension(item)), None)
 
 
-def _compose_woodblock(child_raw: bytes, base_raw: bytes, reference: dict, *, manifest: dict | None = None) -> dict:
+def _compose_woodblock(
+    child_raw: bytes, base_raw: bytes, reference: dict, *, manifest: dict | None = None
+) -> dict:
     pin = _woodblock_extension(reference)
-    if pin != (_sha(base_raw), len(base_raw)) or _sha(child_raw) != reference["revision"]:
-        raise BundleError("bundle extension manifest checksum is incorrect", "manifest_hash")
+    if (
+        pin != (_sha(base_raw), len(base_raw))
+        or _sha(child_raw) != reference["revision"]
+    ):
+        raise BundleError(
+            "bundle extension manifest checksum is incorrect", "manifest_hash"
+        )
     source = _json(child_raw, "child manifest")
-    base = _validate_manifest(base_raw, {"id": "official-western-us-woodblock", "version": "1.0.0"})
-    if source["style"] != base["style"] or source["license"]["spdx"] != base["license"]["spdx"]:
+    base = _validate_manifest(
+        base_raw, {"id": "official-western-us-woodblock", "version": "1.0.0"}
+    )
+    if (
+        source["style"] != base["style"]
+        or source["license"]["spdx"] != base["license"]["spdx"]
+    ):
         raise BundleError("incompatible bundle extension", "invalid_manifest")
     primary = manifest or _validate_manifest(child_raw, reference)
     result = _compose([primary, base], primary.get("sources", []))
     if "sources" not in primary:
         result.pop("sources")
     if len(_canonical({**source, "species": result["species"]})) > MANIFEST_MAX:
-        raise BundleError("composed manifest exceeds its size limit", "bundle_too_large")
+        raise BundleError(
+            "composed manifest exceeds its size limit", "bundle_too_large"
+        )
     result["base_manifest_sha256"] = pin[0]
-    result["attribution"] = {**result["attribution"],
-                             "creator": result["attribution"]["creator"] + " + " + base["attribution"]["creator"] + " (base)"}
+    result["attribution"] = {
+        **result["attribution"],
+        "creator": result["attribution"]["creator"]
+        + " + "
+        + base["attribution"]["creator"]
+        + " (base)",
+    }
     return result
 
 
@@ -1664,7 +1909,12 @@ def _sources(raw: Any, reference: dict) -> list[dict]:
         raise BundleError("invalid selection sources", "invalid_selection")
     total = 0
     for source in raw:
-        if not isinstance(source, dict) or set(source) != {"id", "version", "sha256", "bytes"}:
+        if not isinstance(source, dict) or set(source) != {
+            "id",
+            "version",
+            "sha256",
+            "bytes",
+        }:
             raise BundleError("invalid selection source", "invalid_selection")
         _checked_version(source["version"])
         _checked_hash(source["sha256"])
@@ -1672,8 +1922,10 @@ def _sources(raw: Any, reference: dict) -> list[dict]:
             raise BundleError("invalid source manifest size", "invalid_selection")
         total += source["bytes"]
     _source_ids([source["id"] for source in raw])
-    if total > MANIFEST_MAX or any(raw[0][key] != reference[field] for key, field in
-                                  (("id", "id"), ("version", "version"), ("sha256", "revision"))):
+    if total > MANIFEST_MAX or any(
+        raw[0][key] != reference[field]
+        for key, field in (("id", "id"), ("version", "version"), ("sha256", "revision"))
+    ):
         raise BundleError("invalid selection sources", "invalid_selection")
     return raw
 
@@ -1695,16 +1947,28 @@ def _compose(manifests: list[dict], sources: list[dict]) -> dict:
             assets[slug] = manifest["assets"][slug]
             for item in assets[slug].values():
                 if sizes.setdefault(item["sha256"], item["bytes"]) != item["bytes"]:
-                    raise BundleError("selected object sizes disagree", "invalid_manifest")
+                    raise BundleError(
+                        "selected object sizes disagree", "invalid_manifest"
+                    )
                 total += item["bytes"]
                 count += 1
             if len(birds) > SPECIES_MAX or count > SPECIES_MAX * 2 or total > TOTAL_MAX:
-                raise BundleError("selected regions exceed bundle limits", "bundle_too_large")
-    return {**manifests[0], "species": list(birds.values()), "assets": assets,
-            "object_sizes": sizes, "total_bytes": total, "sources": sources}
+                raise BundleError(
+                    "selected regions exceed bundle limits", "bundle_too_large"
+                )
+    return {
+        **manifests[0],
+        "species": list(birds.values()),
+        "assets": assets,
+        "object_sizes": sizes,
+        "total_bytes": total,
+        "sources": sources,
+    }
 
 
-def _make_selection(manifest: dict[str, Any], revision: str, basis: dict[str, Any] | None) -> dict[str, Any]:
+def _make_selection(
+    manifest: dict[str, Any], revision: str, basis: dict[str, Any] | None
+) -> dict[str, Any]:
     available = {item["scientific_name"] for item in manifest["species"]}
     if basis is None:
         selected = sorted(available)
@@ -1714,14 +1978,28 @@ def _make_selection(manifest: dict[str, Any], revision: str, basis: dict[str, An
         selected = sorted(available.intersection(basis["species"]))
         mode, basis_digest = "local", basis["basis_sha256"]
     if not selected:
-        raise BundleError("this bundle has no birds for the configured location", "no_matching_species")
-    return {"schema_version": 1, "mode": mode, "manifest_sha256": revision,
-            **({"sources": manifest["sources"]} if "sources" in manifest else {}),
-            **({"base_manifest_sha256": manifest["base_manifest_sha256"]} if "base_manifest_sha256" in manifest else {}),
-            "species": selected, "basis_sha256": basis_digest}
+        raise BundleError(
+            "this bundle has no birds for the configured location",
+            "no_matching_species",
+        )
+    return {
+        "schema_version": 1,
+        "mode": mode,
+        "manifest_sha256": revision,
+        **({"sources": manifest["sources"]} if "sources" in manifest else {}),
+        **(
+            {"base_manifest_sha256": manifest["base_manifest_sha256"]}
+            if "base_manifest_sha256" in manifest
+            else {}
+        ),
+        "species": selected,
+        "basis_sha256": basis_digest,
+    }
 
 
-def _validate_selection(raw: bytes, reference: dict[str, str], manifest: dict[str, Any]) -> dict[str, Any]:
+def _validate_selection(
+    raw: bytes, reference: dict[str, str], manifest: dict[str, Any]
+) -> dict[str, Any]:
     receipt = _json(raw, "bundle selection")
     fields = {"schema_version", "mode", "manifest_sha256", "species", "basis_sha256"}
     if "sources" in manifest:
@@ -1729,45 +2007,74 @@ def _validate_selection(raw: bytes, reference: dict[str, str], manifest: dict[st
         _sources(receipt.get("sources"), reference)
     if "base_manifest_sha256" in manifest:
         fields.add("base_manifest_sha256")
-    if set(receipt) != fields or receipt.get("sources") != manifest.get("sources") or \
-            receipt.get("base_manifest_sha256") != manifest.get("base_manifest_sha256") or \
-            type(receipt["schema_version"]) is not int or receipt["schema_version"] != 1 or \
-            not isinstance(receipt["mode"], str) or receipt["mode"] not in {"local", "all"} or \
-            receipt["manifest_sha256"] != reference["revision"] or \
-            _canonical(receipt) != raw or _sha(raw) != reference["selection_revision"]:
+    if (
+        set(receipt) != fields
+        or receipt.get("sources") != manifest.get("sources")
+        or receipt.get("base_manifest_sha256") != manifest.get("base_manifest_sha256")
+        or type(receipt["schema_version"]) is not int
+        or receipt["schema_version"] != 1
+        or not isinstance(receipt["mode"], str)
+        or receipt["mode"] not in {"local", "all"}
+        or receipt["manifest_sha256"] != reference["revision"]
+        or _canonical(receipt) != raw
+        or _sha(raw) != reference["selection_revision"]
+    ):
         raise BundleError("installed bundle selection is invalid", "invalid_install")
     selected = _selection_species(receipt["species"], SPECIES_MAX)
     _checked_hash(receipt["basis_sha256"], "selection basis")
     available = {item["scientific_name"] for item in manifest["species"]}
-    if not set(selected) <= available or (receipt["mode"] == "all" and (
-        set(selected) != available or receipt["basis_sha256"] != _all_selection_basis()
-    )):
+    if not set(selected) <= available or (
+        receipt["mode"] == "all"
+        and (
+            set(selected) != available
+            or receipt["basis_sha256"] != _all_selection_basis()
+        )
+    ):
         raise BundleError("installed bundle selection is invalid", "invalid_install")
     return receipt
 
 
-def _selection_assets(manifest: dict[str, Any], receipt: dict[str, Any]) -> dict[str, Any]:
+def _selection_assets(
+    manifest: dict[str, Any], receipt: dict[str, Any]
+) -> dict[str, Any]:
     return {_slug(name): manifest["assets"][_slug(name)] for name in receipt["species"]}
 
 
 def _equivalent_selection_reference(
-    root: Path, reference: dict[str, str], receipt: dict[str, Any], manifest: dict[str, Any],
+    root: Path,
+    reference: dict[str, str],
+    receipt: dict[str, Any],
+    manifest: dict[str, Any],
 ) -> dict[str, str] | None:
     selections = _pack_dir(root, reference).parent
     active = _load_state(root)["active"]
     active_path = _pack_dir(root, active) if active is not None else None
-    for directory in sorted(selections.iterdir(), key=lambda item: (item != active_path, item.name)):
+    for directory in sorted(
+        selections.iterdir(), key=lambda item: (item != active_path, item.name)
+    ):
         if HASH_RE.fullmatch(directory.name) is None or (
-            directory.name == reference["selection_revision"] and directory != active_path
+            directory.name == reference["selection_revision"]
+            and directory != active_path
         ):
             continue
         candidate = {**reference, "selection_revision": directory.name}
         try:
             _safe_dir(directory)
             stored = _validate_selection(
-                _safe_file(directory / "selection.json", SELECTION_MAX), candidate, manifest,
+                _safe_file(directory / "selection.json", SELECTION_MAX),
+                candidate,
+                manifest,
             )
-            if any(stored.get(key) != receipt.get(key) for key in ("mode", "manifest_sha256", "species", "sources", "base_manifest_sha256")):
+            if any(
+                stored.get(key) != receipt.get(key)
+                for key in (
+                    "mode",
+                    "manifest_sha256",
+                    "species",
+                    "sources",
+                    "base_manifest_sha256",
+                )
+            ):
                 continue
             _validate_install(root, candidate, verify_hashes=True)
             return candidate
@@ -1787,7 +2094,11 @@ def _manifest_bytes(root: Path, record: dict[str, Any]) -> bytes:
                 _safe_dir(parent)
                 if parent == packs:
                     break
-            for filename in (record["sha256"] + ".json", "manifest.json", "base-manifest.json"):
+            for filename in (
+                record["sha256"] + ".json",
+                "manifest.json",
+                "base-manifest.json",
+            ):
                 path = directory / filename
                 if not path.exists():
                     continue
@@ -1799,13 +2110,29 @@ def _manifest_bytes(root: Path, record: dict[str, Any]) -> bytes:
     return _download(record["url"], MANIFEST_MAX, record["bytes"])
 
 
-def _install(root: Path, pack: dict[str, Any], basis: dict[str, Any] | None = None,
-             source_packs: list[dict] | None = None) -> dict[str, str]:
+def _install(
+    root: Path,
+    pack: dict[str, Any],
+    basis: dict[str, Any] | None = None,
+    source_packs: list[dict] | None = None,
+) -> dict[str, str]:
     record = pack["manifest"]
     if source_packs is not None:
-        _sources([{"id": item["id"], "version": item["version"], **{key: item["manifest"][key] for key in ("sha256", "bytes")}}
-                  for item in source_packs],
-                 {"id": pack["id"], "version": pack["version"], "revision": record["sha256"]})
+        _sources(
+            [
+                {
+                    "id": item["id"],
+                    "version": item["version"],
+                    **{key: item["manifest"][key] for key in ("sha256", "bytes")},
+                }
+                for item in source_packs
+            ],
+            {
+                "id": pack["id"],
+                "version": pack["version"],
+                "revision": record["sha256"],
+            },
+        )
     manifest_raw = _manifest_bytes(root, record)
     if _sha(manifest_raw) != record["sha256"]:
         raise BundleError("manifest checksum is incorrect", "manifest_hash")
@@ -1816,22 +2143,54 @@ def _install(root: Path, pack: dict[str, Any], basis: dict[str, Any] | None = No
         if len(source_packs) < 2 or source_packs[0] != pack:
             raise BundleError("invalid selection sources", "invalid_selection")
         manifests = [manifest]
-        sources = [{"id": pack["id"], "version": pack["version"], "sha256": record["sha256"], "bytes": len(manifest_raw)}]
+        sources = [
+            {
+                "id": pack["id"],
+                "version": pack["version"],
+                "sha256": record["sha256"],
+                "bytes": len(manifest_raw),
+            }
+        ]
         for item in source_packs[1:]:
             source = item["manifest"]
             raw = _manifest_bytes(root, source)
             if _sha(raw) != source["sha256"]:
-                raise BundleError("source manifest checksum is incorrect", "manifest_hash")
+                raise BundleError(
+                    "source manifest checksum is incorrect", "manifest_hash"
+                )
             manifests.append(_validate_manifest(raw, item))
-            sources.append({"id": item["id"], "version": item["version"], "sha256": source["sha256"], "bytes": len(raw)})
+            sources.append(
+                {
+                    "id": item["id"],
+                    "version": item["version"],
+                    "sha256": source["sha256"],
+                    "bytes": len(raw),
+                }
+            )
             source_files[source["sha256"] + ".json"] = raw
-        _sources(sources, {"id": pack["id"], "version": pack["version"], "revision": record["sha256"]})
+        _sources(
+            sources,
+            {
+                "id": pack["id"],
+                "version": pack["version"],
+                "revision": record["sha256"],
+            },
+        )
         manifest = _compose(manifests, sources)
-    source = _woodblock_source({"id": pack["id"], "version": pack["version"], "revision": record["sha256"]}, manifest.get("sources"))
+    source = _woodblock_source(
+        {"id": pack["id"], "version": pack["version"], "revision": record["sha256"]},
+        manifest.get("sources"),
+    )
     if source:
         digest, size = _woodblock_extension(source)
-        base_raw = _manifest_bytes(root, {"sha256": digest, "bytes": size, "url": _manifest_url(digest)})
-        child_raw = manifest_raw if source["id"] == pack["id"] else source_files[source["revision"] + ".json"]
+        base_raw = _manifest_bytes(
+            root, {"sha256": digest, "bytes": size, "url": _manifest_url(digest)}
+        )
+        child_raw = (
+            manifest_raw
+            if source["id"] == pack["id"]
+            else source_files[source["revision"] + ".json"]
+        )
         manifest = _compose_woodblock(child_raw, base_raw, source, manifest=manifest)
         source_files["base-manifest.json"] = base_raw
     receipt = _make_selection(manifest, record["sha256"], basis)
@@ -1849,9 +2208,13 @@ def _install(root: Path, pack: dict[str, Any], basis: dict[str, Any] | None = No
     _safe_dir(version_dir, create=True)
     if version_dir.exists() and not version_dir.is_symlink():
         _safe_dir(version_dir)
-        others = [item for item in version_dir.iterdir() if item.name != reference["revision"]]
+        others = [
+            item for item in version_dir.iterdir() if item.name != reference["revision"]
+        ]
         if others:
-            raise BundleError("an installed bundle version is immutable", "immutable_version")
+            raise BundleError(
+                "an installed bundle version is immutable", "immutable_version"
+            )
     revision_dir = version_dir / reference["revision"]
     _safe_dir(revision_dir, create=True)
     _safe_dir(revision_dir / "selections", create=True)
@@ -1868,7 +2231,13 @@ def _install(root: Path, pack: dict[str, Any], basis: dict[str, Any] | None = No
             return reference
         except BundleError:
             _safe_dir(final)
-            allowed = {"manifest.json", "selection.json", "index.json", "dims.json", "masks.json"}
+            allowed = {
+                "manifest.json",
+                "selection.json",
+                "index.json",
+                "dims.json",
+                "masks.json",
+            }
             allowed.update(source_files)
             if any(
                 item.name not in allowed or (item.is_dir() and not item.is_symlink())
@@ -1878,7 +2247,11 @@ def _install(root: Path, pack: dict[str, Any], basis: dict[str, Any] | None = No
                     "installed bundle contains unsupported files", "invalid_install"
                 )
             repair_existing = True
-    object_sizes = {item["sha256"]: item["bytes"] for poses in assets.values() for item in poses.values()}
+    object_sizes = {
+        item["sha256"]: item["bytes"]
+        for poses in assets.values()
+        for item in poses.values()
+    }
     required = sum(
         size
         for digest, size in object_sizes.items()
@@ -1897,7 +2270,9 @@ def _install(root: Path, pack: dict[str, Any], basis: dict[str, Any] | None = No
             stored_valid = target.exists() and not target.is_symlink()
             if stored_valid:
                 if not target.is_file():
-                    raise BundleError("cached illustration path is unsafe", "unsafe_file")
+                    raise BundleError(
+                        "cached illustration path is unsafe", "unsafe_file"
+                    )
                 try:
                     raw = _safe_file(target, IMAGE_MAX)
                     stored_valid = len(raw) == size and _sha(raw) == digest
@@ -1906,7 +2281,9 @@ def _install(root: Path, pack: dict[str, Any], basis: dict[str, Any] | None = No
             if not stored_valid:
                 raw = _download(_object_url(digest), IMAGE_MAX, size)
                 if _sha(raw) != digest:
-                    raise BundleError("illustration checksum is incorrect", "object_hash")
+                    raise BundleError(
+                        "illustration checksum is incorrect", "object_hash"
+                    )
             slug = species_slug + _pose_suffix(pose_id)
             dims[slug], masks[slug] = _geometry(raw, slug)
             if not stored_valid:
@@ -1924,7 +2301,11 @@ def _install(root: Path, pack: dict[str, Any], basis: dict[str, Any] | None = No
         for filename, raw in source_files.items():
             _atomic(staging / filename, raw, 0o600)
         _atomic(staging / "selection.json", selection_raw, 0o600)
-        _atomic(staging / "index.json", _canonical({"reference": reference, "assets": assets}), 0o600)
+        _atomic(
+            staging / "index.json",
+            _canonical({"reference": reference, "assets": assets}),
+            0o600,
+        )
         _atomic(staging / "dims.json", dimensions_raw, 0o600)
         _atomic(staging / "masks.json", masks_raw, 0o600)
         _validate_install_contents(root, reference, staging, verify_hashes=True)
@@ -1953,7 +2334,9 @@ def _install(root: Path, pack: dict[str, Any], basis: dict[str, Any] | None = No
 
 
 def _pack_dir(root: Path, reference: dict[str, str]) -> Path:
-    directory = root / "packs" / reference["id"] / reference["version"] / reference["revision"]
+    directory = (
+        root / "packs" / reference["id"] / reference["version"] / reference["revision"]
+    )
     if reference.get("selection_revision"):
         directory = directory / "selections" / reference["selection_revision"]
     return directory
@@ -1972,7 +2355,9 @@ def _validate_reference(value: Any) -> dict[str, str]:
         "name": _checked_name(value["name"], "bundle name"),
     }
     if "selection_revision" in value:
-        reference["selection_revision"] = _checked_hash(value["selection_revision"], "selection revision")
+        reference["selection_revision"] = _checked_hash(
+            value["selection_revision"], "selection revision"
+        )
     return reference
 
 
@@ -1987,21 +2372,30 @@ def _validate_install_contents(
     expected_files = {"manifest.json", "index.json", "dims.json", "masks.json"}
     if "selection_revision" in reference:
         expected_files.add("selection.json")
-        receipt = _json(_safe_file(directory / "selection.json", SELECTION_MAX), "selection")
+        receipt = _json(
+            _safe_file(directory / "selection.json", SELECTION_MAX), "selection"
+        )
         if "sources" in receipt:
             sources = _sources(receipt["sources"], reference)
             expected_files.update(source["sha256"] + ".json" for source in sources[1:])
         if "base_manifest_sha256" in receipt:
             source = _woodblock_source(reference, receipt.get("sources"))
-            if source is None or receipt["base_manifest_sha256"] != _woodblock_extension(source)[0]:
-                raise BundleError("installed base manifest is not authorized", "invalid_install")
+            if (
+                source is None
+                or receipt["base_manifest_sha256"] != _woodblock_extension(source)[0]
+            ):
+                raise BundleError(
+                    "installed base manifest is not authorized", "invalid_install"
+                )
             expected_files.add("base-manifest.json")
     names = {item.name for item in directory.iterdir()}
     if "selection_revision" not in reference and "selections" in names:
         _safe_dir(directory / "selections")
         names.remove("selections")
     if names != expected_files:
-        raise BundleError("installed bundle contains unsupported files", "invalid_install")
+        raise BundleError(
+            "installed bundle contains unsupported files", "invalid_install"
+        )
     index = _json(_safe_file(directory / "index.json", MANIFEST_MAX), "installed index")
     if (
         set(index) != {"reference", "assets"}
@@ -2019,19 +2413,35 @@ def _validate_install_contents(
     if "selection_revision" in reference and "sources" in receipt:
         manifests = []
         for number, source in enumerate(sources):
-            raw = manifest_raw if number == 0 else _safe_file(directory / (source["sha256"] + ".json"), MANIFEST_MAX)
+            raw = (
+                manifest_raw
+                if number == 0
+                else _safe_file(directory / (source["sha256"] + ".json"), MANIFEST_MAX)
+            )
             if len(raw) != source["bytes"] or _sha(raw) != source["sha256"]:
-                raise BundleError("source manifest checksum is incorrect", "invalid_install")
+                raise BundleError(
+                    "source manifest checksum is incorrect", "invalid_install"
+                )
             manifests.append(_validate_manifest(raw, source))
         manifest = _compose(manifests, sources)
     if "base-manifest.json" in expected_files:
         source = _woodblock_source(reference, receipt.get("sources"))
-        name = "manifest.json" if source["id"] == reference["id"] else source["revision"] + ".json"
-        manifest = _compose_woodblock(_safe_file(directory / name, MANIFEST_MAX),
-                                     _safe_file(directory / "base-manifest.json", MANIFEST_MAX), source, manifest=manifest)
+        name = (
+            "manifest.json"
+            if source["id"] == reference["id"]
+            else source["revision"] + ".json"
+        )
+        manifest = _compose_woodblock(
+            _safe_file(directory / name, MANIFEST_MAX),
+            _safe_file(directory / "base-manifest.json", MANIFEST_MAX),
+            source,
+            manifest=manifest,
+        )
     expected_assets = manifest["assets"]
     if "selection_revision" in reference:
-        receipt = _validate_selection(_safe_file(directory / "selection.json", SELECTION_MAX), reference, manifest)
+        receipt = _validate_selection(
+            _safe_file(directory / "selection.json", SELECTION_MAX), reference, manifest
+        )
         expected_assets = _selection_assets(manifest, receipt)
     if manifest["name"] != reference["name"] or index["assets"] != expected_assets:
         raise BundleError("installed bundle inventory is invalid", "invalid_install")
@@ -2040,11 +2450,19 @@ def _validate_install_contents(
             raise BundleError("installed bundle index is invalid", "invalid_install")
         for item in poses.values():
             if not isinstance(item, dict):
-                raise BundleError("installed bundle index is invalid", "invalid_install")
+                raise BundleError(
+                    "installed bundle index is invalid", "invalid_install"
+                )
             digest = _checked_hash(item.get("sha256"))
             size = item.get("bytes")
-            if isinstance(size, bool) or not isinstance(size, int) or not 67 <= size <= IMAGE_MAX:
-                raise BundleError("installed bundle index is invalid", "invalid_install")
+            if (
+                isinstance(size, bool)
+                or not isinstance(size, int)
+                or not 67 <= size <= IMAGE_MAX
+            ):
+                raise BundleError(
+                    "installed bundle index is invalid", "invalid_install"
+                )
             object_path = _object_path(root, digest)
             _safe_dir(object_path.parent)
             if verify_hashes:
@@ -2053,8 +2471,12 @@ def _validate_install_contents(
             else:
                 valid = _safe_size(object_path, IMAGE_MAX) == size
             if not valid:
-                raise BundleError("installed illustration checksum is incorrect", "invalid_install")
-    dimensions = _json(_safe_file(directory / "dims.json", TABLE_MAX), "installed dimensions")
+                raise BundleError(
+                    "installed illustration checksum is incorrect", "invalid_install"
+                )
+    dimensions = _json(
+        _safe_file(directory / "dims.json", TABLE_MAX), "installed dimensions"
+    )
     masks = _json(_safe_file(directory / "masks.json", TABLE_MAX), "installed masks")
     expected_slugs = {
         species_slug + _pose_suffix(pose_id)
@@ -2062,7 +2484,9 @@ def _validate_install_contents(
         for pose_id in poses
     }
     if set(dimensions) != expected_slugs or set(masks) != expected_slugs:
-        raise BundleError("installed illustration geometry is incomplete", "invalid_install")
+        raise BundleError(
+            "installed illustration geometry is incomplete", "invalid_install"
+        )
     for slug in expected_slugs:
         _checked_geometry(dimensions[slug], masks[slug])
     return index
@@ -2090,7 +2514,12 @@ def _state_path(root: Path) -> Path:
 def _load_state(root: Path) -> dict[str, Any]:
     path = _state_path(root)
     if not path.exists() and not path.is_symlink():
-        return {"format": "avian-birdframe-active-bundle", "format_version": 1, "active": None, "previous": None}
+        return {
+            "format": "avian-birdframe-active-bundle",
+            "format_version": 1,
+            "active": None,
+            "previous": None,
+        }
     value = _json(_safe_file(path, 64 * 1024), "active bundle state")
     if (
         set(value) != {"format", "format_version", "active", "previous"}
@@ -2116,12 +2545,17 @@ def use(
     config: dict[str, Any] | None = None,
     all_species: bool = False,
 ) -> dict[str, Any]:
-    return use_many([selector], root=root, render=render, config=config, all_species=all_species)
+    return use_many(
+        [selector], root=root, render=render, config=config, all_species=all_species
+    )
 
 
 def use_many(
-    selectors: list[str], *, root: str | os.PathLike[str] | None = None,
-    render: Callable[[], None] | None = None, config: dict[str, Any] | None = None,
+    selectors: list[str],
+    *,
+    root: str | os.PathLike[str] | None = None,
+    render: Callable[[], None] | None = None,
+    config: dict[str, Any] | None = None,
     all_species: bool = False,
 ) -> dict[str, Any]:
     if not isinstance(selectors, list) or not 1 <= len(selectors) <= 16:
@@ -2130,13 +2564,20 @@ def use_many(
         _source_ids(selectors)
     storage = _root(root)
     with operation_lock(storage):
-        basis = None if all_species else _resolve_selection_basis(
-            _load_frame_config() if config is None else config
+        basis = (
+            None
+            if all_species
+            else _resolve_selection_basis(
+                _load_frame_config() if config is None else config
+            )
         )
         catalog = refresh_catalog(storage)
         packs = [resolve_selector(catalog, selector) for selector in selectors]
-        reference = (_install(storage, packs[0], basis, source_packs=packs)
-                     if len(packs) > 1 else _install(storage, packs[0], basis))
+        reference = (
+            _install(storage, packs[0], basis, source_packs=packs)
+            if len(packs) > 1
+            else _install(storage, packs[0], basis)
+        )
         before = _load_state(storage)
         changed = before["active"] != reference
         if changed:
@@ -2157,7 +2598,9 @@ def use_many(
                     render()
                 except Exception:
                     pass
-            raise BundleError("frame render failed; the previous bundle was restored", "render_failed") from error
+            raise BundleError(
+                "frame render failed; the previous bundle was restored", "render_failed"
+            ) from error
         return {"ok": True, "changed": changed, "bundle": reference}
 
 
@@ -2188,12 +2631,16 @@ def rollback(
                 render()
             except Exception:
                 pass
-            raise BundleError("frame render failed; the active bundle was restored", "render_failed") from error
+            raise BundleError(
+                "frame render failed; the active bundle was restored", "render_failed"
+            ) from error
         return {"ok": True, "bundle": after["active"]}
 
 
 class ActiveBundle:
-    def __init__(self, root: Path, reference: dict[str, str], index: dict[str, Any]) -> None:
+    def __init__(
+        self, root: Path, reference: dict[str, str], index: dict[str, Any]
+    ) -> None:
         self.root = root
         self.reference = reference
         self.index = index
@@ -2230,8 +2677,14 @@ class ActiveBundle:
                 "revision": self.reference["revision"],
                 "included": False,
                 "name": self.reference["name"],
-                "content_revision": self.reference.get("selection_revision", self.reference["revision"]),
-                **({"selection_revision": self.reference["selection_revision"]} if "selection_revision" in self.reference else {}),
+                "content_revision": self.reference.get(
+                    "selection_revision", self.reference["revision"]
+                ),
+                **(
+                    {"selection_revision": self.reference["selection_revision"]}
+                    if "selection_revision" in self.reference
+                    else {}
+                ),
                 "species_count": len(index["assets"]),
                 "pose_count": sum(len(poses) for poses in index["assets"].values()),
             },
@@ -2243,7 +2696,13 @@ class ActiveBundle:
         if not isinstance(scientific_name, str) or pose not in ALL_POSES:
             return None
         choices = self.index["assets"].get(_slug(scientific_name), {})
-        item = choices.get(pose) or choices.get("variant-2" if pose == "flight" else "variant-1" if pose == "perched" else pose)
+        item = choices.get(pose) or choices.get(
+            "variant-2"
+            if pose == "flight"
+            else "variant-1"
+            if pose == "perched"
+            else pose
+        )
         if not isinstance(item, dict):
             return None
         digest = _checked_hash(item.get("sha256"))
@@ -2252,7 +2711,9 @@ class ActiveBundle:
         _safe_dir(path.parent)
         raw = _safe_file(path, IMAGE_MAX)
         if len(raw) != size or _sha(raw) != digest:
-            raise BundleError("active illustration checksum is incorrect", "invalid_install")
+            raise BundleError(
+                "active illustration checksum is incorrect", "invalid_install"
+            )
         return path
 
 
@@ -2305,24 +2766,31 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     use_parser = commands.add_parser("use")
     use_parser.add_argument("selector", nargs="+")
-    use_parser.add_argument("--all-species", action="store_true", help="install every bird in the selected bundle")
+    use_parser.add_argument(
+        "--all-species",
+        action="store_true",
+        help="install every bird in the selected bundle",
+    )
     use_parser.add_argument("--no-render", action="store_true", help=argparse.SUPPRESS)
     use_parser.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
     rollback_parser = commands.add_parser("rollback")
-    rollback_parser.add_argument("--no-render", action="store_true", help=argparse.SUPPRESS)
+    rollback_parser.add_argument(
+        "--no-render", action="store_true", help=argparse.SUPPRESS
+    )
     rollback_parser.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
     arguments = parser.parse_args()
     try:
         config_path = _frame_config_path()
         storage = _configured_bundle_root(config_path)
-        render = (
-            None
-            if arguments.no_render
-            else lambda: _render_callback(config_path)
-        )
+        render = None if arguments.no_render else lambda: _render_callback(config_path)
         result = (
-            use_many(arguments.selector, root=storage, render=render,
-                config=_load_frame_config(config_path), all_species=arguments.all_species)
+            use_many(
+                arguments.selector,
+                root=storage,
+                render=render,
+                config=_load_frame_config(config_path),
+                all_species=arguments.all_species,
+            )
             if arguments.command == "use"
             else rollback(root=storage, render=render)
         )
@@ -2335,11 +2803,15 @@ def main() -> int:
                 if arguments.command == "use" and not result["changed"]
                 else "Now using"
             )
-            print(f"{verb} {reference['name']} ({reference['id']}@{reference['version']}).")
+            print(
+                f"{verb} {reference['name']} ({reference['id']}@{reference['version']})."
+            )
         return 0
     except BundleError as error:
         if arguments.json:
-            sys.stdout.buffer.write(_canonical({"ok": False, "code": error.code, "error": str(error)}))
+            sys.stdout.buffer.write(
+                _canonical({"ok": False, "code": error.code, "error": str(error)})
+            )
         else:
             print(f"avian-bundle: {error}", file=sys.stderr)
         return 1

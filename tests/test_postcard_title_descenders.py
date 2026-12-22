@@ -4,20 +4,19 @@ from pathlib import Path
 
 from PIL import ImageFont
 
-
 ROOT = Path(__file__).resolve().parents[1]
 CSS = (ROOT / "avian/frontend/styles.css").read_text()
 NAMES = (
-    "Herring Gull",       # g
-    "Steller's Jay",      # j, y
-    "Purple Finch",       # p
-    "Gambel's Quail",     # q
-    "Yellow Warbler",     # y
+    "Herring Gull",  # g
+    "Steller's Jay",  # j, y
+    "Purple Finch",  # p
+    "Gambel's Quail",  # q
+    "Yellow Warbler",  # y
 )
 
 
 def title_rule():
-    match = re.search(r"\.postcard-heading h2\s*\{(?P<body>.*?)\n\}", CSS, re.S)
+    match = re.search(r"\.postcard-heading h2\s*\{(?P<body>.*?)\n\}", CSS, re.DOTALL)
     assert match, "postcard title rule is missing"
     return match.group("body")
 
@@ -62,9 +61,16 @@ def test_postcard_title_clip_clears_descenders_at_every_breakpoint_and_theme():
                 font = ImageFont.truetype(str(path), size)
                 ascent, descent = font.getmetrics()
                 assert clip_bottom + 0.5 >= ascent + descent, (
-                    theme, size, path.name, clip_bottom, ascent + descent
+                    theme,
+                    size,
+                    path.name,
+                    clip_bottom,
+                    ascent + descent,
                 )
                 for name in NAMES:
                     assert font.getbbox(name)[3] <= math.ceil(clip_bottom), (
-                        theme, size, path.name, name
+                        theme,
+                        size,
+                        path.name,
+                        name,
                     )

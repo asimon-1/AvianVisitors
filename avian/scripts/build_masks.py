@@ -30,10 +30,11 @@ Usage:
     python3 build_masks.py            # write dims.json + masks.json
     python3 build_masks.py --check    # report only, don't write
 """
+
 from __future__ import annotations
+
 import argparse
 import base64
-from contextlib import contextmanager
 import fcntl
 import json
 import os
@@ -41,18 +42,23 @@ import re
 import secrets
 import stat
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
-DIM_MAX = 560   # long side of the stored aspect
-MASK_MAX = 93   # long side of the stored silhouette
+DIM_MAX = 560  # long side of the stored aspect
+MASK_MAX = 93  # long side of the stored silhouette
 ALPHA_ON = 127  # opaque above this -> silhouette bit set
-GENERATION_LOCK = Path(os.environ.get(
-    "AVIAN_GENERATION_LOCK", "/run/lock/avian-generation.lock"
-))
-ART_REVISION_STATE = Path(os.environ.get(
-    "AVIAN_ART_REVISION_STATE", "/var/lib/avian-visitors/included-art.revision"
-))
-INCLUDED_ILLUSTRATIONS = Path(__file__).resolve().parents[1] / "assets" / "illustrations"
+GENERATION_LOCK = Path(
+    os.environ.get("AVIAN_GENERATION_LOCK", "/run/lock/avian-generation.lock")
+)
+ART_REVISION_STATE = Path(
+    os.environ.get(
+        "AVIAN_ART_REVISION_STATE", "/var/lib/avian-visitors/included-art.revision"
+    )
+)
+INCLUDED_ILLUSTRATIONS = (
+    Path(__file__).resolve().parents[1] / "assets" / "illustrations"
+)
 INVALID_CONTENT_REVISION = "invalid" + "!" * 57
 
 
@@ -157,9 +163,12 @@ def validate_generation_lock(handle, path: Path):
     info = os.fstat(handle.fileno())
     permissions = stat.S_IMODE(info.st_mode)
     is_default = path == Path("/run/lock/avian-generation.lock")
-    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-            or (is_default and (info.st_uid != 0 or permissions != 0o660))
-            or (not is_default and permissions != 0o600)):
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_nlink != 1
+        or (is_default and (info.st_uid != 0 or permissions != 0o660))
+        or (not is_default and permissions != 0o600)
+    ):
         raise RuntimeError("unsafe illustration generation lock")
     return info
 
@@ -189,12 +198,20 @@ def open_art_revision_state(expected_gid=None):
     is_default = ART_REVISION_STATE == Path(
         "/var/lib/avian-visitors/included-art.revision"
     )
-    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-            or (is_default and (
-                info.st_uid != 0 or permissions != 0o660
-                or expected_gid is None or info.st_gid != expected_gid
-            ))
-            or (not is_default and permissions != 0o600)):
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_nlink != 1
+        or (
+            is_default
+            and (
+                info.st_uid != 0
+                or permissions != 0o660
+                or expected_gid is None
+                or info.st_gid != expected_gid
+            )
+        )
+        or (not is_default and permissions != 0o600)
+    ):
         handle.close()
         raise RuntimeError("unsafe illustration content revision state")
     return handle
@@ -314,9 +331,13 @@ def build_tables(illus_dir: Path, only=None):
     """Return (dims, masks) dicts keyed by slug, in sorted order.
     `only` (a set of slugs) restricts the scan for incremental --add runs."""
     from PIL import Image
+
     dims, masks = {}, {}
-    pngs = sorted(p for p in illus_dir.glob("*.png")
-                  if re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", p.stem))
+    pngs = sorted(
+        p
+        for p in illus_dir.glob("*.png")
+        if re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", p.stem)
+    )
     if only is not None:
         pngs = [p for p in pngs if p.stem in only]
     for p in pngs:
@@ -348,25 +369,43 @@ def dump_perkey(table) -> str:
     instead of rewriting one giant line and colliding on every merge.
     json.loads reads it back exactly as a normal object.
     """
-    lines = [f"{json.dumps(k)}:{json.dumps(v, separators=(',', ':'))}"
-             for k, v in sorted(table.items())]
+    lines = [
+        f"{json.dumps(k)}:{json.dumps(v, separators=(',', ':'))}"
+        for k, v in sorted(table.items())
+    ]
     return "{\n" + ",\n".join(lines) + "\n}\n"
 
 
 def main() -> int:
     here = Path(__file__).resolve().parents[1]
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--illustrations", type=Path, default=here / "assets" / "illustrations",
-                    help="Cutout directory (default: avian/assets/illustrations/)")
-    ap.add_argument("--frontend", type=Path, default=here / "frontend",
-                    help="Dir to write dims.json + masks.json (default: avian/frontend/)")
-    ap.add_argument("--check", action="store_true",
-                    help="Report counts against the current dims.json, don't write")
-    ap.add_argument("--add", nargs="+", metavar="SLUG",
-                    help="Update only these slugs, merged into the existing "
-                         "dims.json/masks.json (the on-Pi generate path - a "
-                         "full rescan of hundreds of cutouts is slow there)")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--illustrations",
+        type=Path,
+        default=here / "assets" / "illustrations",
+        help="Cutout directory (default: avian/assets/illustrations/)",
+    )
+    ap.add_argument(
+        "--frontend",
+        type=Path,
+        default=here / "frontend",
+        help="Dir to write dims.json + masks.json (default: avian/frontend/)",
+    )
+    ap.add_argument(
+        "--check",
+        action="store_true",
+        help="Report counts against the current dims.json, don't write",
+    )
+    ap.add_argument(
+        "--add",
+        nargs="+",
+        metavar="SLUG",
+        help="Update only these slugs, merged into the existing "
+        "dims.json/masks.json (the on-Pi generate path - a "
+        "full rescan of hundreds of cutouts is slow there)",
+    )
     args = ap.parse_args()
 
     dims_path = args.frontend / "dims.json"
@@ -376,20 +415,26 @@ def main() -> int:
         dims, _ = build_tables(args.illustrations)
         perched = sum(1 for k in dims if not k.endswith("-2"))
         flight = sum(1 for k in dims if k.endswith("-2"))
-        print(f"built {len(dims)} masks ({perched} perched + {flight} flight) "
-              f"from {args.illustrations}")
+        print(
+            f"built {len(dims)} masks ({perched} perched + {flight} flight) "
+            f"from {args.illustrations}"
+        )
         if not dims:
             print("error: no cutouts found", file=sys.stderr)
             return 1
         cur = json.loads(dims_path.read_text()) if dims_path.exists() else {}
         added = sorted(set(dims) - set(cur))
         removed = sorted(set(cur) - set(dims))
-        print(f"dims.json currently has {len(cur)} entries; "
-              f"+{len(added)} new, -{len(removed)} removed")
+        print(
+            f"dims.json currently has {len(cur)} entries; "
+            f"+{len(added)} new, -{len(removed)} removed"
+        )
         if added:
             print("  new:", ", ".join(added[:8]) + (" ..." if len(added) > 8 else ""))
         if removed:
-            print("  gone:", ", ".join(removed[:8]) + (" ..." if len(removed) > 8 else ""))
+            print(
+                "  gone:", ", ".join(removed[:8]) + (" ..." if len(removed) > 8 else "")
+            )
         return 0
 
     # The scan belongs to the write transaction. In particular, a direct
@@ -401,8 +446,10 @@ def main() -> int:
         )
         perched = sum(1 for k in dims if not k.endswith("-2"))
         flight = sum(1 for k in dims if k.endswith("-2"))
-        print(f"built {len(dims)} masks ({perched} perched + {flight} flight) "
-              f"from {args.illustrations}")
+        print(
+            f"built {len(dims)} masks ({perched} perched + {flight} flight) "
+            f"from {args.illustrations}"
+        )
         if not dims:
             print("error: no cutouts found", file=sys.stderr)
             return 1
@@ -427,13 +474,17 @@ def main() -> int:
             fsync_directory(args.frontend)
 
     if args.add:
-        print(f"merged {len(dims)} slug(s) into {dims_path.name} + {masks_path.name} "
-              f"({len(cur_d)} entries total)")
+        print(
+            f"merged {len(dims)} slug(s) into {dims_path.name} + {masks_path.name} "
+            f"({len(cur_d)} entries total)"
+        )
         return 0
-    print(f"wrote {dims_path} + {masks_path} ({len(dims)} entries each)\n"
-          "cache reminder: if the tables changed, always bump TABLE_VERSION; "
-          "for one corrected species update ART_REVISIONS, or for a regional "
-          "or library-wide rebuild bump SKETCH_VERSION + IMG_VERSION")
+    print(
+        f"wrote {dims_path} + {masks_path} ({len(dims)} entries each)\n"
+        "cache reminder: if the tables changed, always bump TABLE_VERSION; "
+        "for one corrected species update ART_REVISIONS, or for a regional "
+        "or library-wide rebuild bump SKETCH_VERSION + IMG_VERSION"
+    )
     return 0
 
 

@@ -1,16 +1,17 @@
 import importlib.util
 import json
 import pathlib
-import sqlite3
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 
-
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("delete_recordings", ROOT / "scripts/delete_recordings.py")
+spec = importlib.util.spec_from_file_location(
+    "delete_recordings", ROOT / "scripts/delete_recordings.py"
+)
 deletion = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(deletion)
 
@@ -24,11 +25,23 @@ class RecordingDeletionTests(unittest.TestCase):
         self.audio.mkdir()
         self.db = self.root / "birds.db"
         with sqlite3.connect(self.db) as db:
-            db.execute("CREATE TABLE detections (Date, Time, Sci_Name, Com_Name, File_Name)")
+            db.execute(
+                "CREATE TABLE detections (Date, Time, Sci_Name, Com_Name, File_Name)"
+            )
 
-    def record(self, name="bird.wav", species="A b", common="Bird", date="2026-10-22", files=True):
+    def record(
+        self,
+        name="bird.wav",
+        species="A b",
+        common="Bird",
+        date="2026-10-22",
+        files=True,
+    ):
         with sqlite3.connect(self.db) as db:
-            db.execute("INSERT INTO detections VALUES (?, '12:00:00', ?, ?, ?)", (date, species, common, name))
+            db.execute(
+                "INSERT INTO detections VALUES (?, '12:00:00', ?, ?, ?)",
+                (date, species, common, name),
+            )
         relative = f"{date}/{common.replace(' ', '_').replace(chr(39), '')}/{name}"
         if files:
             for prefix in ("", "shifted/"):
@@ -64,7 +77,13 @@ class RecordingDeletionTests(unittest.TestCase):
 
     def test_request_paths_are_exact_database_selectors(self):
         path = self.record()
-        for value in ("../birds.db", "/etc/passwd", path + ";touch hacked", path + "\x00", "2026-10-22/../bird.wav"):
+        for value in (
+            "../birds.db",
+            "/etc/passwd",
+            path + ";touch hacked",
+            path + "\x00",
+            "2026-10-22/../bird.wav",
+        ):
             with self.subTest(value=value), self.assertRaises(deletion.DeleteError):
                 self.delete(file=value)
         self.assertEqual(len(self.rows()), 1)
@@ -120,7 +139,9 @@ class RecordingDeletionTests(unittest.TestCase):
         path = self.record()
         link = self.root / "configured-root"
         link.symlink_to(self.audio, target_is_directory=True)
-        self.assertEqual(deletion.delete_recordings(self.db, link, {"file": path})["lines"], 1)
+        self.assertEqual(
+            deletion.delete_recordings(self.db, link, {"file": path})["lines"], 1
+        )
 
     def test_ambiguous_record_is_rejected(self):
         path = self.record()
@@ -140,7 +161,9 @@ class RecordingDeletionTests(unittest.TestCase):
     def test_database_failure_restores_files(self):
         path = self.record()
         with sqlite3.connect(self.db) as db:
-            db.execute("CREATE TRIGGER refuse BEFORE DELETE ON detections BEGIN SELECT RAISE(ABORT, 'refused'); END")
+            db.execute(
+                "CREATE TRIGGER refuse BEFORE DELETE ON detections BEGIN SELECT RAISE(ABORT, 'refused'); END"
+            )
         with self.assertRaises(deletion.DeleteError):
             self.delete(file=path)
         self.assertEqual(len(self.rows()), 1)
@@ -168,7 +191,13 @@ class RecordingDeletionTests(unittest.TestCase):
 
     def test_invalid_request_shapes_fail_closed(self):
         self.record()
-        for request in ({}, {"file": []}, {"species": ""}, {"species": "A b", "file": "x"}, {"species": "A b", "extra": True}):
+        for request in (
+            {},
+            {"file": []},
+            {"species": ""},
+            {"species": "A b", "file": "x"},
+            {"species": "A b", "extra": True},
+        ):
             with self.subTest(request=request), self.assertRaises(deletion.DeleteError):
                 self.delete(**request)
         self.assertEqual(len(self.rows()), 1)
@@ -190,9 +219,15 @@ class RecordingDeletionTests(unittest.TestCase):
 
     def test_interrupted_cleanup_finishes_on_next_deletion(self):
         path = self.record()
-        with patch.object(deletion.os, "unlink", side_effect=SystemExit("interrupted after commit")):
-            with self.assertRaises(SystemExit):
-                self.delete(file=path)
+        with (
+            patch.object(
+                deletion.os,
+                "unlink",
+                side_effect=SystemExit("interrupted after commit"),
+            ),
+            self.assertRaises(SystemExit),
+        ):
+            self.delete(file=path)
         other = self.record("other.wav")
         self.assertEqual(self.delete(file=other)["files"], 4)
         self.assertFalse(list(self.audio.glob(".avian-delete-*")))
@@ -226,7 +261,10 @@ class RecordingDeletionTests(unittest.TestCase):
 
     def test_shared_path_check_does_not_query_once_per_detection(self):
         with sqlite3.connect(self.db) as db:
-            db.executemany("INSERT INTO detections VALUES ('2026-10-22', '12:00:00', 'A b', 'Bird', ?)", [(f"bird{i}.wav",) for i in range(1000)])
+            db.executemany(
+                "INSERT INTO detections VALUES ('2026-10-22', '12:00:00', 'A b', 'Bird', ?)",
+                [(f"bird{i}.wav",) for i in range(1000)],
+            )
         connect = sqlite3.connect
         statements = []
 
@@ -237,7 +275,9 @@ class RecordingDeletionTests(unittest.TestCase):
 
         with patch.object(deletion.sqlite3, "connect", side_effect=traced):
             self.assertEqual(self.delete(species="A b")["lines"], 1000)
-        self.assertLessEqual(sum(statement.startswith("SELECT") for statement in statements), 3)
+        self.assertLessEqual(
+            sum(statement.startswith("SELECT") for statement in statements), 3
+        )
 
     def test_untrusted_recovery_map_cannot_escape_root(self):
         path = self.record()
@@ -246,7 +286,12 @@ class RecordingDeletionTests(unittest.TestCase):
         queue = self.audio / (".avian-delete-" + "a" * 32)
         queue.mkdir(mode=0o700)
         (queue / "0").write_bytes(b"staged")
-        for value in (["../../outside"], [{}], ["2026-10-22/Bird/bird.wav"] * 2, "invalid"):
+        for value in (
+            ["../../outside"],
+            [{}],
+            ["2026-10-22/Bird/bird.wav"] * 2,
+            "invalid",
+        ):
             (queue / "paths.json").write_text(json.dumps(value))
             with self.subTest(value=value), self.assertRaises(deletion.DeleteError):
                 self.delete(file=path)
@@ -290,9 +335,11 @@ class RecordingDeletionTests(unittest.TestCase):
             (self.audio / path).write_bytes(b"new recording")
             return move(*args, **kwargs)
 
-        with patch.object(deletion, "move_no_replace", side_effect=create_new_recording):
-            with self.assertRaises(deletion.DeleteError):
-                self.delete(file=path)
+        with (
+            patch.object(deletion, "move_no_replace", side_effect=create_new_recording),
+            self.assertRaises(deletion.DeleteError),
+        ):
+            self.delete(file=path)
         self.assertEqual((self.audio / path).read_bytes(), b"new recording")
         self.assertEqual(len(self.rows()), 1)
 
@@ -348,7 +395,12 @@ class RecordingDeletionTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is unavailable")
     def test_frontend_requests_and_failures(self):
-        subprocess.run(["node", "--test", "tests/recording_delete.test.js"], cwd=ROOT, check=True, capture_output=True)
+        subprocess.run(
+            ["node", "--test", "tests/recording_delete.test.js"],
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+        )
 
 
 if __name__ == "__main__":

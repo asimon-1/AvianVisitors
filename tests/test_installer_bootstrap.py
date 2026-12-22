@@ -1,20 +1,20 @@
 """Exercise the bootstrap checkout step without apt, network, or host installs."""
 
 import os
-from pathlib import Path
 import shlex
 import subprocess
+from pathlib import Path
 
 import pytest
-
 
 ROOT = Path(__file__).resolve().parents[1]
 REMOTE = "https://github.com/Twarner491/AvianVisitors.git"
 
 
 def git(*args):
-    return subprocess.run(["git", *map(str, args)], check=True,
-                          text=True, capture_output=True).stdout.strip()
+    return subprocess.run(
+        ["git", *map(str, args)], check=True, text=True, capture_output=True
+    ).stdout.strip()
 
 
 @pytest.fixture
@@ -24,11 +24,22 @@ def bootstrap(tmp_path):
     scripts = upstream / "scripts"
     scripts.mkdir()
     installer = scripts / "install_birdnet.sh"
-    installer.write_text('#!/bin/bash\nprintf "installer:%s\\n" "$*"\nexit "${INSTALL_RESULT:-0}"\n')
+    installer.write_text(
+        '#!/bin/bash\nprintf "installer:%s\\n" "$*"\nexit "${INSTALL_RESULT:-0}"\n'
+    )
     installer.chmod(0o755)
     git("-C", upstream, "add", ".")
-    git("-C", upstream, "-c", "user.name=Fixture", "-c",
-        "user.email=fixture@example.invalid", "commit", "-m", "fixture")
+    git(
+        "-C",
+        upstream,
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "-m",
+        "fixture",
+    )
     station = tmp_path / "station"
     station.mkdir()
     checkout = station / "BirdNET-Pi"
@@ -36,14 +47,18 @@ def bootstrap(tmp_path):
     def run(*args, result=0):
         # The real checkout/install/reboot tail; omit only platform/sudo preflight.
         source = (ROOT / "newinstaller.sh").read_text()
-        tail = source[source.index("branch=avian-visitors"):]
+        tail = source[source.index("branch=avian-visitors") :]
         tail = tail.replace("${HOME}", str(station)).replace("$HOME", str(station))
         tail = tail.replace(REMOTE, str(upstream))
         script = 'sudo() { [ "$*" = reboot ] && echo reboot-requested; }\n'
         script += "installer_args=(" + " ".join(map(shlex.quote, args)) + ")\n" + tail
-        return subprocess.run(["bash", "-c", script], cwd=tmp_path,
-                              env={**os.environ, "INSTALL_RESULT": str(result)},
-                              text=True, capture_output=True)
+        return subprocess.run(
+            ["bash", "-c", script],
+            cwd=tmp_path,
+            env={**os.environ, "INSTALL_RESULT": str(result)},
+            text=True,
+            capture_output=True,
+        )
 
     return run, checkout, upstream
 
@@ -68,7 +83,9 @@ def test_bootstrap_refuses_failed_checkout_without_running_older_installer(boots
     assert git("-C", checkout, "status", "--porcelain") == before
 
 
-def test_bootstrap_fresh_install_forwards_args_and_existing_install_is_refused(bootstrap):
+def test_bootstrap_fresh_install_forwards_args_and_existing_install_is_refused(
+    bootstrap,
+):
     run, _, _ = bootstrap
     first = run("--educators")
     assert first.returncode == 0
@@ -80,9 +97,16 @@ def test_bootstrap_fresh_install_forwards_args_and_existing_install_is_refused(b
     assert "reboot-requested" not in resumed.stdout
 
 
-@pytest.mark.parametrize("kind", [
-    "directory", "file", "symlink", "dangling-symlink", "worktree",
-])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "directory",
+        "file",
+        "symlink",
+        "dangling-symlink",
+        "worktree",
+    ],
+)
 def test_bootstrap_refuses_unrecognized_existing_path(bootstrap, kind):
     run, checkout, upstream = bootstrap
     if kind == "directory":
@@ -99,8 +123,11 @@ def test_bootstrap_refuses_unrecognized_existing_path(bootstrap, kind):
 
     def snapshot():
         paths = [checkout, *checkout.rglob("*")]
-        return {str(p): (os.readlink(p) if p.is_symlink() else p.read_bytes())
-                for p in paths if p.is_symlink() or p.is_file()}
+        return {
+            str(p): (os.readlink(p) if p.is_symlink() else p.read_bytes())
+            for p in paths
+            if p.is_symlink() or p.is_file()
+        }
 
     before = snapshot()
     result = run()

@@ -6,6 +6,7 @@ station-side helper. The helper shares the generation lock and persistent
 revision journal with on-device generation, so mutable PNGs and their geometry
 can never be served under a previously committed browser cache key.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -26,7 +27,7 @@ MAX_CUTS_BYTES = 1024 * 1024
 SLUG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 sys.path.insert(0, str(HERE))
-import build_masks  # noqa: E402
+import build_masks
 
 GENERATION_LOCK = build_masks.GENERATION_LOCK
 ART_REVISION_STATE = build_masks.ART_REVISION_STATE
@@ -48,8 +49,12 @@ def read_staged_file(path: Path, max_bytes: int) -> bytes:
     descriptor = os.open(path, flags)
     try:
         info = os.fstat(descriptor)
-        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-                or info.st_size < 1 or info.st_size > max_bytes):
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or info.st_size < 1
+            or info.st_size > max_bytes
+        ):
             raise RuntimeError(f"unsafe staged file: {path.name}")
         chunks = []
         remaining = max_bytes + 1
@@ -89,8 +94,7 @@ def validate_staged_cuts(path: Path) -> None:
     if not isinstance(value, dict):
         raise RuntimeError("staged cuts.json is invalid")
     for slug, kind in value.items():
-        if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug) \
-                or kind != "chroma":
+        if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug) or kind != "chroma":
             raise RuntimeError("staged cuts.json is invalid")
 
 

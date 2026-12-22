@@ -42,18 +42,23 @@ ALPHA IS CAPPED
   No pixel is ever fully replaced by paper, so a 1px gridline or a 9px glyph
   stem can be worn but never cut through.
 """
-import numpy as np, os, zlib, struct
+
+import os
+import struct
+import zlib
+
+import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-N = 192          # baked tile size, px
-LEVELS = 16      # alpha steps -> 4-bit palette indices
+N = 192  # baked tile size, px
+LEVELS = 16  # alpha steps -> 4-bit palette indices
 SEED = 7
 
-RMIN = 4.1       # minimum dot spacing, baked px
-RDOT = 1.45      # nominal dot radius, baked px
-TOOTH = 0.50     # how far the sheet's fibre shows between the dots
-CAP = 0.40       # peak alpha, i.e. how far the ink is lifted at a dot centre
+RMIN = 4.1  # minimum dot spacing, baked px
+RDOT = 1.45  # nominal dot radius, baked px
+TOOTH = 0.50  # how far the sheet's fibre shows between the dots
+CAP = 0.40  # peak alpha, i.e. how far the ink is lifted at a dot centre
 
 
 def _lattice(n, fx, fy, rng):
@@ -69,13 +74,16 @@ def _lattice(n, fx, fy, rng):
 
 
 def _vnoise(n, fx, fy, octaves, persistence, rng):
-    acc = np.zeros((n, n)); amp = 1.0; norm = 0.0
+    acc = np.zeros((n, n))
+    amp = 1.0
+    norm = 0.0
     for o in range(octaves):
-        ax, ay = fx * (2 ** o), fy * (2 ** o)
+        ax, ay = fx * (2**o), fy * (2**o)
         if ax > n or ay > n:
             break
         acc += _lattice(n, ax, ay, rng) * amp
-        norm += amp; amp *= persistence
+        norm += amp
+        amp *= persistence
     acc /= norm
     return (acc - acc.min()) / (np.ptp(acc) + 1e-9)
 
@@ -84,7 +92,8 @@ def _poisson_torus(n, rmin, rng, k=30):
     """Bridson-style dart throwing with a toroidal distance metric, so the
     point set tiles. Blue noise: evenly spread, never on a grid."""
     cell = rmin / np.sqrt(2)
-    gw = int(np.ceil(n / cell)); cell = n / gw
+    gw = int(np.ceil(n / cell))
+    cell = n / gw
     grid = -np.ones((gw, gw), int)
     pts = []
     rad = int(np.ceil(rmin / cell)) + 1
@@ -96,13 +105,15 @@ def _poisson_torus(n, rmin, rng, k=30):
                 i = grid[(gy + dy) % gw, (gx + dx) % gw]
                 if i < 0:
                     continue
-                d = np.abs(pts[i] - p); d = np.minimum(d, n - d)
+                d = np.abs(pts[i] - p)
+                d = np.minimum(d, n - d)
                 if d[0] * d[0] + d[1] * d[1] < rmin * rmin:
                     return False
         return True
 
     def add(p):
-        pts.append(p); grid[int(p[1] / cell), int(p[0] / cell)] = len(pts) - 1
+        pts.append(p)
+        grid[int(p[1] / cell), int(p[0] / cell)] = len(pts) - 1
 
     add(rng.random(2) * n)
     active = [0]
@@ -115,7 +126,9 @@ def _poisson_torus(n, rmin, rng, k=30):
             r = rmin * (1 + rng.random())
             p = np.mod(base + [np.cos(ang) * r, np.sin(ang) * r], n)
             if fits(p):
-                add(p); active.append(len(pts) - 1); placed = True
+                add(p)
+                active.append(len(pts) - 1)
+                placed = True
                 break
         if not placed:
             active.pop(ai)
@@ -138,27 +151,30 @@ def _screen(n, rmin, r_dot, rng, density, jitter=0.35, dmin=0.72, dspan=0.56):
             continue
         sy = np.arange(int(p[1]) - pad, int(p[1]) + pad + 1)
         sx = np.arange(int(p[0]) - pad, int(p[0]) + pad + 1)
-        dy = np.abs(sy - p[1]); dy = np.minimum(dy, n - dy)
-        dx = np.abs(sx - p[0]); dx = np.minimum(dx, n - dx)
+        dy = np.abs(sy - p[1])
+        dy = np.minimum(dy, n - dy)
+        dx = np.abs(sx - p[0])
+        dx = np.minimum(dx, n - dx)
         dd = np.sqrt(dy[:, None] ** 2 + dx[None, :] ** 2)
         v = np.clip((r - dd) / (0.9 * max(r, 0.4)) + 0.5, 0, 1)
-        v = v * v * (3 - 2 * v)                      # smoothstep edge
-        iy = np.mod(sy, n)[:, None]; ix = np.mod(sx, n)[None, :]
+        v = v * v * (3 - 2 * v)  # smoothstep edge
+        iy = np.mod(sy, n)[:, None]
+        ix = np.mod(sx, n)[None, :]
         out[iy, ix] = np.maximum(out[iy, ix], v)
     return out, len(pts)
 
 
 def build(rmin=RMIN, r_dot=RDOT, tooth_w=TOOTH, cap=CAP, seed=SEED):
     rng = np.random.default_rng(seed)
-    fibre = _vnoise(N, 20, 30, 4, 0.55, rng)      # ~9.6 x 6.4px cells, laid
-    sp = _lattice(N, N // 2, N // 2, rng)          # 2px lumps, not per-px salt
+    fibre = _vnoise(N, 20, 30, 4, 0.55, rng)  # ~9.6 x 6.4px cells, laid
+    sp = _lattice(N, N // 2, N // 2, rng)  # 2px lumps, not per-px salt
     speck = (sp - sp.min()) / (np.ptp(sp) + 1e-9)
     drift = _vnoise(N, 6, 6, 3, 0.5, rng)
     tooth = 0.52 * fibre + 0.26 * speck + 0.16 * drift
     tooth = (tooth - tooth.min()) / (np.ptp(tooth) + 1e-9)
     tooth = np.clip((tooth - 0.32) / (0.90 - 0.32), 0, 1) ** 1.5
 
-    ink = _vnoise(N, 5, 5, 3, 0.5, rng)            # ~38px inking sweep
+    ink = _vnoise(N, 5, 5, 3, 0.5, rng)  # ~38px inking sweep
     scr, ndots = _screen(N, rmin, r_dot, rng, ink)
 
     a = np.clip(np.maximum(scr, tooth * tooth_w) + 0.18 * tooth * scr, 0, 1)
@@ -182,20 +198,29 @@ def write_png(path, a, levels=LEVELS):
 
     def chunk(tag, data):
         c = tag + data
-        return struct.pack(">I", len(data)) + c + struct.pack(">I", zlib.crc32(c) & 0xffffffff)
+        return (
+            struct.pack(">I", len(data))
+            + c
+            + struct.pack(">I", zlib.crc32(c) & 0xFFFFFFFF)
+        )
 
-    png = (b"\x89PNG\r\n\x1a\n"
-           + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 4, 3, 0, 0, 0))
-           + chunk(b"PLTE", b"\xff\xff\xff" * levels)
-           + chunk(b"tRNS", bytes(int(round(i * 255 / (levels - 1))) for i in range(levels)))
-           + chunk(b"IDAT", zlib.compress(raw, 9))
-           + chunk(b"IEND", b""))
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 4, 3, 0, 0, 0))
+        + chunk(b"PLTE", b"\xff\xff\xff" * levels)
+        + chunk(
+            b"tRNS", bytes(int(round(i * 255 / (levels - 1))) for i in range(levels))
+        )
+        + chunk(b"IDAT", zlib.compress(raw, 9))
+        + chunk(b"IEND", b"")
+    )
     open(path, "wb").write(png)
     return len(png)
 
 
 if __name__ == "__main__":
     import base64
+
     out = HERE + "/dist"
     os.makedirs(out, exist_ok=True)
     a, ndots = build()

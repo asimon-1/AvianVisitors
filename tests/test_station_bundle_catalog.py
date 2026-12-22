@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import importlib.util
 import json
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG_PATH = ROOT / "avian" / "bundles" / "catalog-v1.json"
 MANAGER_PATH = ROOT / "avian" / "scripts" / "bundle_manager.py"
-SPEC = importlib.util.spec_from_file_location("station_bundle_catalog_manager", MANAGER_PATH)
+SPEC = importlib.util.spec_from_file_location(
+    "station_bundle_catalog_manager", MANAGER_PATH
+)
 assert SPEC is not None and SPEC.loader is not None
 bundle_manager = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bundle_manager)
@@ -33,10 +34,18 @@ class StationBundleCatalogTests(unittest.TestCase):
                 "official-birds-of-america",
             },
         )
-        self.assertEqual(packs["official-western-us-woodblock"]["availability"], "included")
-        self.assertEqual(packs["official-western-us-impressionist"]["availability"], "installable")
         self.assertEqual(
-            [pack["id"] for pack in self.catalog["packs"] if pack["availability"] == "included"],
+            packs["official-western-us-woodblock"]["availability"], "included"
+        )
+        self.assertEqual(
+            packs["official-western-us-impressionist"]["availability"], "installable"
+        )
+        self.assertEqual(
+            [
+                pack["id"]
+                for pack in self.catalog["packs"]
+                if pack["availability"] == "included"
+            ],
             ["official-western-us-woodblock"],
         )
         for pack in packs.values():

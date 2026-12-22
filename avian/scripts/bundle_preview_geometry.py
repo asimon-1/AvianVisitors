@@ -6,6 +6,7 @@ inside the reviewed archive.  They are cropped to the visible alpha silhouette,
 bounded, and encoded alongside the exact one-bit mask used by the browser
 collage.  Nothing supplied by the browser can become a preview record.
 """
+
 from __future__ import annotations
 
 import base64
@@ -14,7 +15,6 @@ import io
 import json
 import zipfile
 from pathlib import Path
-
 
 ALPHA_ON = 127
 MASK_MAX = 93
@@ -63,13 +63,17 @@ def station_full_canvas_geometry(source: bytes) -> tuple[list[int], dict[str, ob
 
         with Image.open(io.BytesIO(source)) as opened:
             if opened.format != "PNG" or getattr(opened, "n_frames", 1) != 1:
-                raise PreviewGeometryError("station geometry source is not a static PNG")
+                raise PreviewGeometryError(
+                    "station geometry source is not a static PNG"
+                )
             opened.load()
             image = opened.convert("RGBA")
     except PreviewGeometryError:
         raise
     except Exception as exc:
-        raise PreviewGeometryError("station geometry source is not a decodable PNG") from exc
+        raise PreviewGeometryError(
+            "station geometry source is not a decodable PNG"
+        ) from exc
 
     try:
         width, height = image.size
@@ -181,13 +185,17 @@ def _render(source: bytes) -> tuple[bytes, list[int], dict[str, object]]:
     image.save(output, format="PNG", optimize=False, compress_level=9)
     render = output.getvalue()
     mask_bytes = bytes(packed)
-    return render, [width, height], {
-        "w": mask_width,
-        "h": mask_height,
-        "encoding": MASK_ENCODING,
-        "bits": base64.b64encode(mask_bytes).decode("ascii"),
-        "sha256": hashlib.sha256(mask_bytes).hexdigest(),
-    }
+    return (
+        render,
+        [width, height],
+        {
+            "w": mask_width,
+            "h": mask_height,
+            "encoding": MASK_ENCODING,
+            "bits": base64.b64encode(mask_bytes).decode("ascii"),
+            "sha256": hashlib.sha256(mask_bytes).hexdigest(),
+        },
+    )
 
 
 def _descriptor(source_reader, bird: dict, include_mask: bool) -> tuple[dict, bytes]:
@@ -195,7 +203,9 @@ def _descriptor(source_reader, bird: dict, include_mask: bool) -> tuple[dict, by
     try:
         source = source_reader(pose["file"])
     except (KeyError, OSError, RuntimeError) as exc:
-        raise PreviewGeometryError("preview source is missing from the archive") from exc
+        raise PreviewGeometryError(
+            "preview source is missing from the archive"
+        ) from exc
     source_digest = hashlib.sha256(source).hexdigest()
     if source_digest != pose.get("sha256") or len(source) != pose.get("bytes"):
         raise PreviewGeometryError("preview source differs from manifest.json")
@@ -216,7 +226,10 @@ def _descriptor(source_reader, bird: dict, include_mask: bool) -> tuple[dict, by
 
 
 def build_preview_package_from_reader(
-    manifest: dict, manifest_raw: bytes, source_reader, cover_species: str,
+    manifest: dict,
+    manifest_raw: bytes,
+    source_reader,
+    cover_species: str,
 ) -> tuple[dict, bytes, dict[str, bytes]]:
     """Return geometry and renders from an exact manifest-bound byte reader."""
     cover_bird, example_birds = _selected_birds(manifest, cover_species)
@@ -233,7 +246,9 @@ def build_preview_package_from_reader(
                 "cover and example species produce identical rendered artwork"
             )
         if digest in items:
-            raise PreviewGeometryError("two preview species produce identical rendered artwork")
+            raise PreviewGeometryError(
+                "two preview species produce identical rendered artwork"
+            )
         items[digest] = item
         order.append(digest)
         renders[digest] = png

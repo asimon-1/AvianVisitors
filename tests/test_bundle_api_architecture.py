@@ -1,6 +1,5 @@
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -14,8 +13,12 @@ class BundleApiArchitecture(unittest.TestCase):
         self.assertIn("require_once __DIR__ . '/admin-auth.php'", source)
         self.assertIn("avian_require_admin();", source)
         self.assertIn("avian_require_json_action();", source)
-        self.assertLess(source.index("avian_require_admin();"), source.index("REQUEST_METHOD"))
-        self.assertLess(source.index("avian_require_json_action();"), source.index("php://input"))
+        self.assertLess(
+            source.index("avian_require_admin();"), source.index("REQUEST_METHOD")
+        )
+        self.assertLess(
+            source.index("avian_require_json_action();"), source.index("php://input")
+        )
 
     def test_mutations_bind_activation_intent_and_catalog_version(self) -> None:
         source = self.read("avian/api/bundles.php")
@@ -24,7 +27,9 @@ class BundleApiArchitecture(unittest.TestCase):
         self.assertIn("$arguments[] = '--version';", source)
         self.assertIn("$arguments[] = $body['version'];", source)
 
-    def test_use_action_delegates_local_selection_without_browser_authority(self) -> None:
+    def test_use_action_delegates_local_selection_without_browser_authority(
+        self,
+    ) -> None:
         source = self.read("avian/api/bundles.php")
         use_start = source.index("if ($action === 'use')")
         install_start = source.index("} elseif ($action === 'install'", use_start)
@@ -74,7 +79,9 @@ class BundleApiArchitecture(unittest.TestCase):
         self.assertIn("'/usr/local/sbin/avian-bundle-control'", runtime)
         self.assertIn("[$sudo, '-n', $helper]", runtime)
 
-    def test_root_helper_limits_the_web_process_and_rejects_path_overrides(self) -> None:
+    def test_root_helper_limits_the_web_process_and_rejects_path_overrides(
+        self,
+    ) -> None:
         manager = self.read("avian/scripts/bundle_manager.py")
         self.assertIn('sudo_user != "caddy"', manager)
         self.assertIn(
@@ -89,7 +96,9 @@ class BundleApiArchitecture(unittest.TestCase):
         self.assertNotIn("$_GET['url']", source)
         self.assertNotIn("$_GET['path']", source)
         self.assertNotIn("$_GET['sha256']", source)
-        self.assertIn("avian_bundle_run_preview($_GET['id'], (int)$_GET['index'])", source)
+        self.assertIn(
+            "avian_bundle_run_preview($_GET['id'], (int)$_GET['index'])", source
+        )
 
     def test_non_builtin_branch_precedes_every_legacy_fallback(self) -> None:
         source = self.read("avian/api/cutout.php")
@@ -101,7 +110,9 @@ class BundleApiArchitecture(unittest.TestCase):
         self.assertLess(exact, photo)
         self.assertLess(exact, wikipedia)
         custom_branch = source[exact:bundled]
-        self.assertNotIn("fallback", custom_branch.lower().replace("does not fall back", ""))
+        self.assertNotIn(
+            "fallback", custom_branch.lower().replace("does not fall back", "")
+        )
 
     def test_generation_is_limited_to_included_bundle(self) -> None:
         source = self.read("avian/api/generate.php")

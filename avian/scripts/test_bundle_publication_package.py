@@ -33,31 +33,64 @@ class BundlePublicationPackageTests(unittest.TestCase):
         self.png = raw.getvalue()
         digest = hashlib.sha256(self.png).hexdigest()
         self.manifest = {
-            "format": "avian-visitors-asset-pack", "format_version": 1,
-            "id": "publish-test", "version": "1.0.0", "name": "Publish test",
+            "format": "avian-visitors-asset-pack",
+            "format_version": 1,
+            "id": "publish-test",
+            "version": "1.0.0",
+            "name": "Publish test",
             "description": "A reviewed bird set.",
             "style": {"id": "woodblock", "name": "Japanese woodblock"},
-            "coverage": {"type": "region", "label": "California", "region_codes": ["US-CA"]},
-            "species": [{
-                "scientific_name": "Turdus migratorius", "common_name": "American Robin",
-                "poses": [{
-                    "id": "perched", "file": "illustrations/turdus-migratorius.png",
-                    "sha256": digest, "bytes": len(self.png),
-                }],
-            }],
+            "coverage": {
+                "type": "region",
+                "label": "California",
+                "region_codes": ["US-CA"],
+            },
+            "species": [
+                {
+                    "scientific_name": "Turdus migratorius",
+                    "common_name": "American Robin",
+                    "poses": [
+                        {
+                            "id": "perched",
+                            "file": "illustrations/turdus-migratorius.png",
+                            "sha256": digest,
+                            "bytes": len(self.png),
+                        }
+                    ],
+                }
+            ],
             "license": {"spdx": "CC-BY-4.0"},
-            "attribution": {"creator": "Test", "source_url": "https://example.com/source"},
+            "attribution": {
+                "creator": "Test",
+                "source_url": "https://example.com/source",
+            },
             "provenance": {"method": "manual", "review": "contributor-reviewed"},
         }
         self.context = self.root / "context.json"
-        self.context.write_text(json.dumps({"metadata": {
-            "name": "Publish test", "species_count": 1,
-            "style_name": "Japanese woodblock", "license_spdx": "CC-BY-4.0",
-            "region_label": "California", "region_codes": ["US-CA"],
-            "provenance": {"method": "manual", "model": None, "review": "contributor-reviewed"},
-            "attribution": {"creator": "Test", "source_url": "https://example.com/source"},
-            "cover_species": "Turdus migratorius",
-        }}))
+        self.context.write_text(
+            json.dumps(
+                {
+                    "metadata": {
+                        "name": "Publish test",
+                        "species_count": 1,
+                        "style_name": "Japanese woodblock",
+                        "license_spdx": "CC-BY-4.0",
+                        "region_label": "California",
+                        "region_codes": ["US-CA"],
+                        "provenance": {
+                            "method": "manual",
+                            "model": None,
+                            "review": "contributor-reviewed",
+                        },
+                        "attribution": {
+                            "creator": "Test",
+                            "source_url": "https://example.com/source",
+                        },
+                        "cover_species": "Turdus migratorius",
+                    }
+                }
+            )
+        )
         self._write_canonical_inputs(self.png)
 
     def tearDown(self):
@@ -79,28 +112,43 @@ class BundlePublicationPackageTests(unittest.TestCase):
         self.canonical_manifest.write_bytes(publish_raw)
         (self.canonical_objects / "0000.png").write_bytes(canonical)
         self.canonical_index = self.canonical_root / "index.json"
-        self.canonical_index.write_text(json.dumps({
-            "schema_version": 1,
-            "canonicalization": bundle_canonical.FORMAT,
-            "input_archive_sha256": "a" * 64,
-            "input_manifest_sha256": hashlib.sha256(
-                json.dumps(self.manifest).encode()
-            ).hexdigest(),
-            "publish_manifest_sha256": hashlib.sha256(publish_raw).hexdigest(),
-            "object_inventory_sha256": (
-                bundle_inventory_commitment.manifest_inventory_sha256(publish_manifest)
-            ),
-            "objects": [{
-                "ordinal": 0, **item, "width": width, "height": height,
-            }],
-        }))
+        self.canonical_index.write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "canonicalization": bundle_canonical.FORMAT,
+                    "input_archive_sha256": "a" * 64,
+                    "input_manifest_sha256": hashlib.sha256(
+                        json.dumps(self.manifest).encode()
+                    ).hexdigest(),
+                    "publish_manifest_sha256": hashlib.sha256(publish_raw).hexdigest(),
+                    "object_inventory_sha256": (
+                        bundle_inventory_commitment.manifest_inventory_sha256(
+                            publish_manifest
+                        )
+                    ),
+                    "objects": [
+                        {
+                            "ordinal": 0,
+                            **item,
+                            "width": width,
+                            "height": height,
+                        }
+                    ],
+                }
+            )
+        )
         return canonical
 
     def test_materializes_strict_hash_bound_publication_inventory(self):
         output = self.root / "publication"
         result = publication.materialize(
-            self.canonical_index, self.canonical_manifest, self.canonical_objects,
-            self.context, output, "publicationtestid000001"
+            self.canonical_index,
+            self.canonical_manifest,
+            self.canonical_objects,
+            self.context,
+            output,
+            "publicationtestid000001",
         )
         self.assertTrue(result["ok"])
         package = json.loads((output / "index.json").read_text())
@@ -110,13 +158,17 @@ class BundlePublicationPackageTests(unittest.TestCase):
         self.assertEqual(len(package["previews"]), 1)
         canonical_object = (output / package["objects"][0]["path"]).read_bytes()
         self.assertNotEqual(canonical_object, self.png)
-        self.assertEqual(canonical_object, (self.canonical_objects / "0000.png").read_bytes())
+        self.assertEqual(
+            canonical_object, (self.canonical_objects / "0000.png").read_bytes()
+        )
         with Image.open(io.BytesIO(canonical_object)) as image:
             self.assertEqual(image.mode, "RGBA")
             self.assertEqual(image.getpixel((0, 0)), (0, 0, 0, 0))
         for entry in [
-            package["manifest"], package["preview_geometry"],
-            *package["objects"], *package["previews"],
+            package["manifest"],
+            package["preview_geometry"],
+            *package["objects"],
+            *package["previews"],
         ]:
             data = (output / entry["path"]).read_bytes()
             self.assertEqual(len(data), entry["bytes"])
@@ -130,16 +182,22 @@ class BundlePublicationPackageTests(unittest.TestCase):
         raw = io.BytesIO()
         image.save(raw, format="PNG")
         submitted = raw.getvalue()
-        self.manifest["species"][0]["poses"][0].update({
-            "sha256": hashlib.sha256(submitted).hexdigest(),
-            "bytes": len(submitted),
-        })
+        self.manifest["species"][0]["poses"][0].update(
+            {
+                "sha256": hashlib.sha256(submitted).hexdigest(),
+                "bytes": len(submitted),
+            }
+        )
         canonical = self._write_canonical_inputs(submitted)
         self.assertLess(len(canonical), 1024)
         output = self.root / "tiny-publication"
         publication.materialize(
-            self.canonical_index, self.canonical_manifest, self.canonical_objects,
-            self.context, output, "publicationtestid000001",
+            self.canonical_index,
+            self.canonical_manifest,
+            self.canonical_objects,
+            self.context,
+            output,
+            "publicationtestid000001",
         )
         package = json.loads((output / "index.json").read_text())
         self.assertEqual(
@@ -153,8 +211,12 @@ class BundlePublicationPackageTests(unittest.TestCase):
         output = self.root / "publication"
         with self.assertRaisesRegex(Exception, "style"):
             publication.materialize(
-                self.canonical_index, self.canonical_manifest, self.canonical_objects,
-                self.context, output, "publicationtestid000001"
+                self.canonical_index,
+                self.canonical_manifest,
+                self.canonical_objects,
+                self.context,
+                output,
+                "publicationtestid000001",
             )
         self.assertFalse((output / "manifest.json").exists())
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Upload canonical review-only JPEGs to private bundle quarantine storage."""
+
 from __future__ import annotations
 
 import argparse
@@ -34,23 +35,34 @@ def validate_descriptor(value: object, data: bytes) -> None:
 
 
 def upload(
-    url: str, data: bytes, sha256: str, api_key: str, attempt: str,
+    url: str,
+    data: bytes,
+    sha256: str,
+    api_key: str,
+    attempt: str,
     content_type: str = "image/jpeg",
 ) -> None:
-    request = urllib.request.Request(url, data=data, method="PUT", headers={
-        "X-Bundle-Validation-Key": api_key,
-        "X-Bundle-Validation-Attempt": attempt,
-        "X-Content-SHA256": sha256,
-        "Content-Type": content_type,
-        "Content-Length": str(len(data)),
-        "User-Agent": "AvianVisitors-bundle-review-assets/1",
-    })
+    request = urllib.request.Request(
+        url,
+        data=data,
+        method="PUT",
+        headers={
+            "X-Bundle-Validation-Key": api_key,
+            "X-Bundle-Validation-Attempt": attempt,
+            "X-Content-SHA256": sha256,
+            "Content-Type": content_type,
+            "Content-Length": str(len(data)),
+            "User-Agent": "AvianVisitors-bundle-review-assets/1",
+        },
+    )
     last_error: Exception | None = None
     for attempt in range(4):
         try:
             with bundle_http.urlopen(request, timeout=45) as response:
                 if getattr(response, "status", 200) not in {200, 201, 204}:
-                    raise RuntimeError("review asset upload returned an unexpected status")
+                    raise RuntimeError(
+                        "review asset upload returned an unexpected status"
+                    )
             return
         except urllib.error.HTTPError as exc:
             last_error = exc
@@ -59,12 +71,16 @@ def upload(
         except (OSError, RuntimeError) as exc:
             last_error = exc
         if attempt < 3:
-            time.sleep(2 ** attempt)
+            time.sleep(2**attempt)
     raise RuntimeError("review asset upload failed") from last_error
 
 
 def upload_assets(
-    review_path: Path, preview_dir: Path, submission_id: str, api_key: str, attempt: str,
+    review_path: Path,
+    preview_dir: Path,
+    submission_id: str,
+    api_key: str,
+    attempt: str,
     base_url: str = "https://avianvisitors.com",
 ) -> dict:
     if not SUBMISSION_ID.fullmatch(submission_id):
@@ -89,13 +105,25 @@ def upload_assets(
     for ordinal, item in enumerate(flags):
         if not isinstance(item, dict) or "preview" not in item:
             continue
-        targets.append((
-            "flag", ordinal, item["preview"], preview_dir / f"flag-{ordinal}.jpg", "image/jpeg",
-        ))
+        targets.append(
+            (
+                "flag",
+                ordinal,
+                item["preview"],
+                preview_dir / f"flag-{ordinal}.jpg",
+                "image/jpeg",
+            )
+        )
     if "contact_sheet" in review:
-        targets.append((
-            "contact", 0, review["contact_sheet"], preview_dir / "contact-0.jpg", "image/jpeg",
-        ))
+        targets.append(
+            (
+                "contact",
+                0,
+                review["contact_sheet"],
+                preview_dir / "contact-0.jpg",
+                "image/jpeg",
+            )
+        )
     uploaded = 0
     root = preview_dir.resolve()
     for role, ordinal, descriptor, path, content_type in targets:
@@ -105,7 +133,8 @@ def upload_assets(
         data = resolved.read_bytes()
         validate_descriptor(descriptor, data)
         endpoint = (
-            base_url.rstrip("/") + f"/api/bundles/validation/{submission_id}/review-assets/{role}/{ordinal}"
+            base_url.rstrip("/")
+            + f"/api/bundles/validation/{submission_id}/review-assets/{role}/{ordinal}"
         )
         upload(endpoint, data, descriptor["sha256"], api_key, attempt, content_type)
         uploaded += 1

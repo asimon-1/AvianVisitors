@@ -64,9 +64,8 @@ def verify(path, mode, station=None, zip_code=None, image_url=None):
     image_value = data.get("image")
     active_image_url = isinstance(image_url_value, str) and bool(image_url_value)
     active_image = isinstance(image_value, str) and bool(image_value)
-    valid_image_values = (
-        (not image_url_value or isinstance(image_url_value, str))
-        and (not image_value or isinstance(image_value, str))
+    valid_image_values = (not image_url_value or isinstance(image_url_value, str)) and (
+        not image_value or isinstance(image_value, str)
     )
     selected_image = image_url_value or image_value
 
@@ -124,7 +123,9 @@ def verify(path, mode, station=None, zip_code=None, image_url=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("config", type=Path)
-    parser.add_argument("--mode", required=True, choices=("local", "image", "birdweather"))
+    parser.add_argument(
+        "--mode", required=True, choices=("local", "image", "birdweather")
+    )
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--station-id")
     source.add_argument("--zip")
@@ -132,7 +133,10 @@ def main():
     args = parser.parse_args()
     ok = verify(args.config, args.mode, args.station_id, args.zip, args.image_url)
     if not ok:
-        print("existing frame config does not select the requested source", file=sys.stderr)
+        print(
+            "existing frame config does not select the requested source",
+            file=sys.stderr,
+        )
         return 1
     return 0
 

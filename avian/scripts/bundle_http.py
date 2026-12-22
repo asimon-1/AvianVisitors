@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail-closed HTTP transport for every credential-bearing bundle client."""
+
 from __future__ import annotations
 
 import urllib.error
@@ -11,7 +12,11 @@ class RejectAllRedirects(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, request, response, code, message, headers, new_url):
         raise urllib.error.HTTPError(
-            request.full_url, code, "credential-bearing redirects are forbidden", headers, response
+            request.full_url,
+            code,
+            "credential-bearing redirects are forbidden",
+            headers,
+            response,
         )
 
 

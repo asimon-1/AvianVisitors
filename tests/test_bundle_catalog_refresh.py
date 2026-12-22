@@ -12,10 +12,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-
 ROOT = Path(__file__).resolve().parents[1]
 MANAGER_PATH = ROOT / "avian" / "scripts" / "bundle_manager.py"
-SPEC = importlib.util.spec_from_file_location("avian_bundle_refresh_manager", MANAGER_PATH)
+SPEC = importlib.util.spec_from_file_location(
+    "avian_bundle_refresh_manager", MANAGER_PATH
+)
 assert SPEC is not None and SPEC.loader is not None
 bundle_manager = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bundle_manager)
@@ -33,7 +34,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             os.environ,
             {
                 "AVIAN_BUNDLE_ROOT": str(self.root),
-                "AVIAN_BUNDLE_CATALOG": str(ROOT / "avian" / "bundles" / "catalog-v1.json"),
+                "AVIAN_BUNDLE_CATALOG": str(
+                    ROOT / "avian" / "bundles" / "catalog-v1.json"
+                ),
                 "AVIAN_BUNDLE_LOCK": str(self.lock),
                 "AVIAN_BUNDLE_DB": str(self.base / "missing.db"),
                 "AVIAN_BUNDLE_CONFIG": str(self.base / "missing.conf"),
@@ -75,7 +78,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
 
     def refresh(self, value: dict | None = None) -> dict:
         with mock.patch.object(
-            bundle_manager, "download_live_catalog_bytes", return_value=self.catalog_bytes(value)
+            bundle_manager,
+            "download_live_catalog_bytes",
+            return_value=self.catalog_bytes(value),
         ):
             return bundle_manager.refresh_catalog()
 
@@ -89,7 +94,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             bundle_manager.LIVE_CATALOG_URL,
             "https://avianvisitors.com/api/bundles/catalog/community-v1.json",
         )
-        self.assertEqual(bundle_manager.LIVE_CATALOG_HOSTS, frozenset({"avianvisitors.com"}))
+        self.assertEqual(
+            bundle_manager.LIVE_CATALOG_HOSTS, frozenset({"avianvisitors.com"})
+        )
         self.assertNotIn("bundles.avianvisitors.com", bundle_manager.LIVE_CATALOG_URL)
         self.assertEqual(
             bundle_manager.parse_community_catalog(
@@ -98,11 +105,15 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             bundle_manager.validate_catalog(copy.deepcopy(self.community)),
         )
 
-    def test_refresh_atomically_adds_only_community_and_never_changes_active(self) -> None:
+    def test_refresh_atomically_adds_only_community_and_never_changes_active(
+        self,
+    ) -> None:
         before_state = bundle_manager.load_state()
         merged = self.refresh()
 
-        self.assertEqual(merged["packs"][: len(self.bundled["packs"])], self.bundled["packs"])
+        self.assertEqual(
+            merged["packs"][: len(self.bundled["packs"])], self.bundled["packs"]
+        )
         self.assertEqual(merged["packs"][-1]["id"], self.community_pack["id"])
         self.assertEqual(bundle_manager.load_catalog(), merged)
         self.assertEqual(bundle_manager.load_state(), before_state)
@@ -114,7 +125,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
         self.assertEqual(cache.stat().st_gid, os.getegid())
         self.assertEqual(cache.stat().st_mode & 0o777, 0o644)
         self.assertEqual(
-            bundle_manager.validate_catalog(json.loads(cache.read_text(encoding="utf-8"))),
+            bundle_manager.validate_catalog(
+                json.loads(cache.read_text(encoding="utf-8"))
+            ),
             bundle_manager.validate_catalog(copy.deepcopy(self.community)),
         )
 
@@ -134,7 +147,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
 
         for value in cases:
             with self.subTest(bundle=value["packs"][0]["id"]):
-                self.assert_error("protected_bundle", lambda value=value: self.refresh(value))
+                self.assert_error(
+                    "protected_bundle", lambda value=value: self.refresh(value)
+                )
                 self.assertFalse(bundle_manager.catalog_cache_path().exists())
 
     def test_noncanonical_object_route_and_alias_are_rejected(self) -> None:
@@ -154,10 +169,14 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             feed = copy.deepcopy(self.community)
             feed["packs"][0][field] = value
             with self.subTest(field=field):
-                self.assert_error("invalid_fields", lambda feed=feed: self.refresh(feed))
+                self.assert_error(
+                    "invalid_fields", lambda feed=feed: self.refresh(feed)
+                )
                 self.assertFalse(bundle_manager.catalog_cache_path().exists())
 
-    def test_date_rollback_and_same_date_changed_content_keep_previous_cache(self) -> None:
+    def test_date_rollback_and_same_date_changed_content_keep_previous_cache(
+        self,
+    ) -> None:
         original_feed = copy.deepcopy(self.community)
         original_feed["updated"] = "2026-09-02T14:00:00.100Z"
         original = self.refresh(original_feed)
@@ -166,7 +185,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
         same_date = copy.deepcopy(original_feed)
         same_date["packs"][0]["name"] = "Changed without publication date"
         self.assert_error("catalog_equivocation", lambda: self.refresh(same_date))
-        self.assertEqual(bundle_manager.catalog_cache_path().read_bytes(), original_bytes)
+        self.assertEqual(
+            bundle_manager.catalog_cache_path().read_bytes(), original_bytes
+        )
         self.assertEqual(bundle_manager.load_catalog(), original)
 
         later_same_date = copy.deepcopy(original_feed)
@@ -181,7 +202,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
         rollback["updated"] = "2026-09-02T14:00:00.500Z"
         rollback["packs"][0]["version"] = "0.9.0"
         self.assert_error("catalog_rollback", lambda: self.refresh(rollback))
-        self.assertEqual(bundle_manager.catalog_cache_path().read_bytes(), advanced_bytes)
+        self.assertEqual(
+            bundle_manager.catalog_cache_path().read_bytes(), advanced_bytes
+        )
         self.assertEqual(bundle_manager.load_catalog(), advanced)
 
     def test_pack_version_cannot_downgrade_or_rebind_at_a_newer_revision(self) -> None:
@@ -195,7 +218,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
         downgrade["updated"] = "2026-09-02T14:00:00.200Z"
         downgrade["packs"][0]["version"] = "1.99.0"
         self.assert_error("catalog_version_rollback", lambda: self.refresh(downgrade))
-        self.assertEqual(bundle_manager.catalog_cache_path().read_bytes(), accepted_bytes)
+        self.assertEqual(
+            bundle_manager.catalog_cache_path().read_bytes(), accepted_bytes
+        )
         self.assertEqual(bundle_manager.load_catalog(), accepted)
 
         rebound = copy.deepcopy(original)
@@ -207,7 +232,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             f"{bundle_manager.MANIFEST_BASE_URL}{new_hash}.json"
         )
         self.assert_error("catalog_version_rebinding", lambda: self.refresh(rebound))
-        self.assertEqual(bundle_manager.catalog_cache_path().read_bytes(), accepted_bytes)
+        self.assertEqual(
+            bundle_manager.catalog_cache_path().read_bytes(), accepted_bytes
+        )
 
         equal_precedence = copy.deepcopy(original)
         equal_precedence["updated"] = "2026-09-02T14:00:00.400Z"
@@ -215,7 +242,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
         self.assert_error(
             "catalog_version_rebinding", lambda: self.refresh(equal_precedence)
         )
-        self.assertEqual(bundle_manager.catalog_cache_path().read_bytes(), accepted_bytes)
+        self.assertEqual(
+            bundle_manager.catalog_cache_path().read_bytes(), accepted_bytes
+        )
 
     def test_newer_revision_may_add_and_remove_catalog_members(self) -> None:
         original = copy.deepcopy(self.community)
@@ -245,7 +274,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             "community-43-pacific-paint", {pack["id"] for pack in reduced["packs"]}
         )
 
-    def test_newer_empty_feed_delists_community_without_altering_officials(self) -> None:
+    def test_newer_empty_feed_delists_community_without_altering_officials(
+        self,
+    ) -> None:
         first = copy.deepcopy(self.community)
         first["updated"] = "2026-09-01"
         self.refresh(first)
@@ -257,10 +288,15 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             "packs": [],
         }
         merged = self.refresh(empty)
-        self.assertEqual(merged, self.bundled | {"updated": max(self.bundled["updated"], "2026-09-02")})
+        self.assertEqual(
+            merged,
+            self.bundled | {"updated": max(self.bundled["updated"], "2026-09-02")},
+        )
         self.assertEqual(bundle_manager.load_catalog(), merged)
 
-    def test_binding_history_rejects_mutation_after_delist_and_accepts_exact_return(self) -> None:
+    def test_binding_history_rejects_mutation_after_delist_and_accepts_exact_return(
+        self,
+    ) -> None:
         original = copy.deepcopy(self.community)
         original["updated"] = "2026-09-02T14:00:00.100Z"
         self.refresh(original)
@@ -272,9 +308,7 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
         downgraded = copy.deepcopy(original)
         downgraded["updated"] = "2026-09-02T14:00:00.250Z"
         downgraded["packs"][0]["version"] = "0.9.0"
-        self.assert_error(
-            "catalog_version_rollback", lambda: self.refresh(downgraded)
-        )
+        self.assert_error("catalog_version_rollback", lambda: self.refresh(downgraded))
 
         rebound = copy.deepcopy(original)
         rebound["updated"] = "2026-09-02T14:00:00.300Z"
@@ -284,9 +318,7 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
         rebound["packs"][0]["manifest"]["url"] = (
             f"{bundle_manager.MANIFEST_BASE_URL}{new_hash}.json"
         )
-        self.assert_error(
-            "catalog_version_rebinding", lambda: self.refresh(rebound)
-        )
+        self.assert_error("catalog_version_rebinding", lambda: self.refresh(rebound))
         self.assertEqual(
             json.loads(bundle_manager.catalog_cache_path().read_text())["packs"],
             [],
@@ -295,7 +327,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
         returned = copy.deepcopy(original)
         returned["updated"] = "2026-09-02T14:00:00.400Z"
         merged = self.refresh(returned)
-        self.assertEqual(merged["packs"][-1]["manifest"], self.community_pack["manifest"])
+        self.assertEqual(
+            merged["packs"][-1]["manifest"], self.community_pack["manifest"]
+        )
         history = json.loads(bundle_manager.catalog_history_path().read_text())
         expected = bundle_manager.sha256_bytes(
             bundle_manager.canonical_json(
@@ -325,9 +359,7 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
 
         equivocation = copy.deepcopy(original)
         equivocation["packs"] = []
-        self.assert_error(
-            "catalog_equivocation", lambda: self.refresh(equivocation)
-        )
+        self.assert_error("catalog_equivocation", lambda: self.refresh(equivocation))
         self.assertFalse(cache.exists())
 
         self.refresh(original)
@@ -339,12 +371,14 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
     def test_future_dated_feed_cannot_pin_updates(self) -> None:
         future = copy.deepcopy(self.community)
         future["updated"] = (
-            dt.datetime.now(dt.timezone.utc).date() + dt.timedelta(days=30)
+            dt.datetime.now(dt.UTC).date() + dt.timedelta(days=30)
         ).isoformat()
         self.assert_error("catalog_future", lambda: self.refresh(future))
         self.assertFalse(bundle_manager.catalog_cache_path().exists())
 
-    def test_network_or_cache_damage_falls_back_without_touching_active_art(self) -> None:
+    def test_network_or_cache_damage_falls_back_without_touching_active_art(
+        self,
+    ) -> None:
         merged = self.refresh()
         before_state = bundle_manager.load_state()
         before_cache = bundle_manager.catalog_cache_path().read_bytes()
@@ -364,7 +398,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
         self.assertEqual(fallback, self.bundled)
         self.assertEqual(bundle_manager.load_state(), before_state)
 
-    def test_unsafe_cache_links_fall_back_and_refresh_never_touches_the_target(self) -> None:
+    def test_unsafe_cache_links_fall_back_and_refresh_never_touches_the_target(
+        self,
+    ) -> None:
         target = self.base / "do-not-touch.json"
         target.write_text("sentinel\n", encoding="utf-8")
         cache = bundle_manager.catalog_cache_path()
@@ -389,7 +425,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
         self.assertEqual(result["job"]["operation"], "refresh")
 
         with mock.patch.object(
-            bundle_manager, "download_live_catalog_bytes", return_value=self.catalog_bytes()
+            bundle_manager,
+            "download_live_catalog_bytes",
+            return_value=self.catalog_bytes(),
         ):
             bundle_manager.run_job(job["id"])
         self.assertEqual(bundle_manager.load_job()["state"], "complete")
@@ -413,7 +451,8 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
         ):
             self.refresh(feed)
             fresh = next(
-                pack for pack in bundle_manager.snapshot()["catalog"]["packs"]
+                pack
+                for pack in bundle_manager.snapshot()["catalog"]["packs"]
                 if pack["id"] == fixture.pack_id
             )
             self.assertFalse(fresh["installed"])
@@ -448,7 +487,8 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             }
             self.refresh(empty)
             listed = {
-                pack["id"]: pack for pack in bundle_manager.snapshot()["catalog"]["packs"]
+                pack["id"]: pack
+                for pack in bundle_manager.snapshot()["catalog"]["packs"]
             }
             self.assertEqual(listed[fixture.pack_id]["availability"], "unavailable")
             self.assertTrue(listed[fixture.pack_id]["installed"])
@@ -462,20 +502,26 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
                 fixture.manifest["style"],
             )
 
-            self.assertEqual(bundle_manager.rollback_active(), bundle_manager.builtin_ref())
+            self.assertEqual(
+                bundle_manager.rollback_active(), bundle_manager.builtin_ref()
+            )
             with mock.patch.object(bundle_manager.subprocess, "Popen"):
                 activation = bundle_manager.enqueue(
                     "activate", fixture.pack_id, fixture.version, False
                 )
             bundle_manager.run_job(activation["job"]["id"])
-            self.assertEqual(bundle_manager.load_state()["active"]["id"], fixture.pack_id)
+            self.assertEqual(
+                bundle_manager.load_state()["active"]["id"], fixture.pack_id
+            )
 
             with mock.patch.object(bundle_manager.subprocess, "Popen"):
                 removal = bundle_manager.enqueue(
                     "remove", fixture.pack_id, fixture.version, False
                 )
             bundle_manager.run_job(removal["job"]["id"])
-            self.assertEqual(bundle_manager.load_state()["active"], bundle_manager.builtin_ref())
+            self.assertEqual(
+                bundle_manager.load_state()["active"], bundle_manager.builtin_ref()
+            )
             self.assertFalse((self.root / "packs" / fixture.pack_id).exists())
 
     def test_remove_current_feed_version_accepts_an_older_local_install(self) -> None:
@@ -501,9 +547,13 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
                 return None
             return installed_v1 if version in {None, "1.0.0"} else None
 
-        with mock.patch.object(bundle_manager, "load_catalog", return_value=merged), mock.patch.object(
-            bundle_manager, "current_install", side_effect=current_install
-        ), mock.patch.object(bundle_manager.subprocess, "Popen"):
+        with (
+            mock.patch.object(bundle_manager, "load_catalog", return_value=merged),
+            mock.patch.object(
+                bundle_manager, "current_install", side_effect=current_install
+            ),
+            mock.patch.object(bundle_manager.subprocess, "Popen"),
+        ):
             result = bundle_manager.enqueue("remove", listed["id"], "2.0.0", False)
         self.assertEqual(result["job"]["operation"], "remove")
         self.assertEqual(result["job"]["version"], "2.0.0")
@@ -542,25 +592,29 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             bundle_manager.run_job(install_job["id"])
 
             installed = next(
-                pack for pack in bundle_manager.snapshot()["catalog"]["packs"]
+                pack
+                for pack in bundle_manager.snapshot()["catalog"]["packs"]
                 if pack["id"] == fixture.pack_id
             )
             self.assertTrue(installed["installed_current"])
             self.assertEqual(installed["activation_version"], fixture.version)
-            self.assertEqual(installed["activation_presentation"], {
-                "name": fixture.manifest["name"],
-                "coverage": {
-                    "label": fixture.manifest["coverage"]["label"],
-                    "group": fixture.pack["coverage"]["group"],
+            self.assertEqual(
+                installed["activation_presentation"],
+                {
+                    "name": fixture.manifest["name"],
+                    "coverage": {
+                        "label": fixture.manifest["coverage"]["label"],
+                        "group": fixture.pack["coverage"]["group"],
+                    },
+                    "style": fixture.manifest["style"],
+                    "species_count": 1,
+                    "creator": fixture.manifest["attribution"]["creator"],
+                    "review": fixture.pack["review"],
+                    "version": fixture.version,
+                    "license": fixture.manifest["license"]["spdx"],
+                    "archive_bytes": fixture.pack["archive_bytes"],
                 },
-                "style": fixture.manifest["style"],
-                "species_count": 1,
-                "creator": fixture.manifest["attribution"]["creator"],
-                "review": fixture.pack["review"],
-                "version": fixture.version,
-                "license": fixture.manifest["license"]["spdx"],
-                "archive_bytes": fixture.pack["archive_bytes"],
-            })
+            )
 
             next_feed = copy.deepcopy(feed)
             next_feed["updated"] = "2026-09-02"
@@ -568,7 +622,8 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             self.refresh(next_feed)
 
             rows = [
-                pack for pack in bundle_manager.snapshot()["catalog"]["packs"]
+                pack
+                for pack in bundle_manager.snapshot()["catalog"]["packs"]
                 if pack["id"] == fixture.pack_id
             ]
             self.assertEqual(len(rows), 1)
@@ -581,8 +636,12 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             self.assertEqual(row["installed_versions"], [fixture.version])
             self.assertEqual(row["activation_version"], fixture.version)
             self.assertEqual(row["activation_presentation"]["version"], fixture.version)
-            self.assertEqual(row["activation_presentation"]["name"], fixture.manifest["name"])
-            self.assertEqual(row["activation_presentation"]["style"], fixture.manifest["style"])
+            self.assertEqual(
+                row["activation_presentation"]["name"], fixture.manifest["name"]
+            )
+            self.assertEqual(
+                row["activation_presentation"]["style"], fixture.manifest["style"]
+            )
             self.assertTrue(row["catalog_current"])
             self.assertTrue(row["update_available"])
 
@@ -592,7 +651,9 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             "https://avianvisitors.com/api/bundles/catalog/community-v1.json",
         )
         self.assertEqual(bundle_manager.LIVE_CATALOG_HOSTS, {"avianvisitors.com"})
-        self.assertEqual(bundle_manager.download_live_catalog_bytes.__code__.co_argcount, 0)
+        self.assertEqual(
+            bundle_manager.download_live_catalog_bytes.__code__.co_argcount, 0
+        )
 
         class Response:
             status = 200
@@ -622,10 +683,15 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             def close(self) -> None:
                 pass
 
-        with mock.patch.object(bundle_manager, "public_addresses", return_value=["1.1.1.1"]), mock.patch.object(
-            bundle_manager, "PinnedHTTPSConnection", Connection
+        with (
+            mock.patch.object(
+                bundle_manager, "public_addresses", return_value=["1.1.1.1"]
+            ),
+            mock.patch.object(bundle_manager, "PinnedHTTPSConnection", Connection),
         ):
-            self.assert_error("catalog_too_large", bundle_manager.download_live_catalog_bytes)
+            self.assert_error(
+                "catalog_too_large", bundle_manager.download_live_catalog_bytes
+            )
 
     def test_catalog_rejects_every_redirect(self) -> None:
         class Response:
@@ -654,8 +720,11 @@ class CommunityCatalogRefreshTests(unittest.TestCase):
             def close(self) -> None:
                 pass
 
-        with mock.patch.object(bundle_manager, "public_addresses", return_value=["1.1.1.1"]), mock.patch.object(
-            bundle_manager, "PinnedHTTPSConnection", Connection
+        with (
+            mock.patch.object(
+                bundle_manager, "public_addresses", return_value=["1.1.1.1"]
+            ),
+            mock.patch.object(bundle_manager, "PinnedHTTPSConnection", Connection),
         ):
             for location in (
                 "https://evil.example/catalog.json",

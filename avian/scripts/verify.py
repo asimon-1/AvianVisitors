@@ -17,7 +17,9 @@ Usage:
     python3 verify.py --labels labels.txt                 # whole library
     python3 verify.py --labels labels.txt calypte-anna    # one slug
 """
+
 from __future__ import annotations
+
 import argparse
 import base64
 import json
@@ -89,11 +91,17 @@ def call_gemini(api_key: str, parts: list) -> dict:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
             if e.code in (429, 500, 502, 503, 504) and attempt < 3:
-                time.sleep(backoff); backoff *= 2; continue
-            raise RuntimeError(f"HTTP {e.code}: {e.read().decode(errors='ignore')[:300]}")
+                time.sleep(backoff)
+                backoff *= 2
+                continue
+            raise RuntimeError(
+                f"HTTP {e.code}: {e.read().decode(errors='ignore')[:300]}"
+            )
         except urllib.error.URLError:
             if attempt < 3:
-                time.sleep(backoff); backoff *= 2; continue
+                time.sleep(backoff)
+                backoff *= 2
+                continue
             raise
     raise RuntimeError("retries exhausted")
 
@@ -106,14 +114,16 @@ def extract_json(resp: dict) -> dict | None:
                 continue
             if text.startswith("```"):
                 lines = text.split("\n")
-                text = "\n".join(lines[1:-1] if lines[-1].startswith("```") else lines[1:])
+                text = "\n".join(
+                    lines[1:-1] if lines[-1].startswith("```") else lines[1:]
+                )
             try:
                 return json.loads(text)
             except json.JSONDecodeError:
                 start, end = text.find("{"), text.rfind("}")
                 if start >= 0 and end > start:
                     try:
-                        return json.loads(text[start:end + 1])
+                        return json.loads(text[start : end + 1])
                     except json.JSONDecodeError:
                         pass
     return None
@@ -122,44 +132,76 @@ def extract_json(resp: dict) -> dict | None:
 def verify_one(api_key: str, png: Path, sci: str, com: str) -> dict | None:
     parts = [
         {"text": VERIFY_PROMPT.format(target_sci=sci, target_com=com)},
-        {"inlineData": {"mimeType": "image/png",
-                        "data": base64.b64encode(png.read_bytes()).decode()}},
+        {
+            "inlineData": {
+                "mimeType": "image/png",
+                "data": base64.b64encode(png.read_bytes()).decode(),
+            }
+        },
     ]
     return extract_json(call_gemini(api_key, parts))
 
 
-CSV_HEADER = ("slug,pose,target_sci,guessed_sci,guessed_com,matches,confidence,"
-              "wings,legs,head,tail,has_stick,diag_present,diag_missing,"
-              "anatomy_issues,style\n")
+CSV_HEADER = (
+    "slug,pose,target_sci,guessed_sci,guessed_com,matches,confidence,"
+    "wings,legs,head,tail,has_stick,diag_present,diag_missing,"
+    "anatomy_issues,style\n"
+)
 
 
 def csv_row(slug: str, pose: int, sci: str, v: dict) -> str:
     def q(key):
         return '"' + str(v.get(key, "")).replace('"', "'") + '"'
-    return ",".join([
-        slug, str(pose), sci.replace(",", " "),
-        str(v.get("guessed_species_sci", "")).replace(",", " "),
-        str(v.get("guessed_species_com", "")).replace(",", " "),
-        str(v.get("matches_target", False)), str(v.get("guess_confidence", "")),
-        str(v.get("wing_count", "")), str(v.get("leg_count", "")),
-        str(v.get("head_count", "")), str(v.get("tail_count", "")),
-        str(v.get("has_stick_or_perch", "")),
-        q("diagnostic_features_present"), q("diagnostic_features_missing"),
-        q("anatomy_issues"), str(v.get("style_assessment", "")),
-    ]) + "\n"
+
+    return (
+        ",".join(
+            [
+                slug,
+                str(pose),
+                sci.replace(",", " "),
+                str(v.get("guessed_species_sci", "")).replace(",", " "),
+                str(v.get("guessed_species_com", "")).replace(",", " "),
+                str(v.get("matches_target", False)),
+                str(v.get("guess_confidence", "")),
+                str(v.get("wing_count", "")),
+                str(v.get("leg_count", "")),
+                str(v.get("head_count", "")),
+                str(v.get("tail_count", "")),
+                str(v.get("has_stick_or_perch", "")),
+                q("diagnostic_features_present"),
+                q("diagnostic_features_missing"),
+                q("anatomy_issues"),
+                str(v.get("style_assessment", "")),
+            ]
+        )
+        + "\n"
+    )
 
 
 def main() -> int:
     here = Path(__file__).resolve().parents[1]
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("slugs", nargs="*", help="Slugs to verify. Default: all in --dir.")
-    ap.add_argument("--labels", type=Path, required=True,
-                    help="Sci|Com label file (same one passed to pregen.py)")
-    ap.add_argument("--dir", type=Path, default=here / "assets" / "illustrations",
-                    help="Illustration directory (default: avian/assets/illustrations/)")
-    ap.add_argument("--out", type=Path, default=Path("verify-results.csv"),
-                    help="CSV output path (default: ./verify-results.csv)")
+    ap.add_argument(
+        "--labels",
+        type=Path,
+        required=True,
+        help="Sci|Com label file (same one passed to pregen.py)",
+    )
+    ap.add_argument(
+        "--dir",
+        type=Path,
+        default=here / "assets" / "illustrations",
+        help="Illustration directory (default: avian/assets/illustrations/)",
+    )
+    ap.add_argument(
+        "--out",
+        type=Path,
+        default=Path("verify-results.csv"),
+        help="CSV output path (default: ./verify-results.csv)",
+    )
     ap.add_argument("--gemini-key", help="Gemini API key (or GEMINI_API_KEY env)")
     args = ap.parse_args()
 
@@ -199,16 +241,24 @@ def main() -> int:
 
         match = v.get("matches_target", False)
         tag = "[ok]   " if match else "[MISS] "
-        print(f"  {tag}{png.name}: reads as {v.get('guessed_species_com','?')} "
-              f"(conf={v.get('guess_confidence','?')})" + ("" if match else f", expected {com}"))
+        print(
+            f"  {tag}{png.name}: reads as {v.get('guessed_species_com', '?')} "
+            f"(conf={v.get('guess_confidence', '?')})"
+            + ("" if match else f", expected {com}")
+        )
         if not match:
             mismatches += 1
         flags = []
-        if v.get("wing_count", 2) != 2: flags.append(f"wings={v.get('wing_count')}")
-        if v.get("leg_count", 2) and v.get("leg_count", 2) > 2: flags.append(f"legs={v.get('leg_count')}")
-        if v.get("has_stick_or_perch"): flags.append("has perch/stick")
-        if v.get("anatomy_issues"): flags.append(str(v["anatomy_issues"]))
-        if v.get("diagnostic_features_missing"): flags.append(f"missing: {v['diagnostic_features_missing']}")
+        if v.get("wing_count", 2) != 2:
+            flags.append(f"wings={v.get('wing_count')}")
+        if v.get("leg_count", 2) and v.get("leg_count", 2) > 2:
+            flags.append(f"legs={v.get('leg_count')}")
+        if v.get("has_stick_or_perch"):
+            flags.append("has perch/stick")
+        if v.get("anatomy_issues"):
+            flags.append(str(v["anatomy_issues"]))
+        if v.get("diagnostic_features_missing"):
+            flags.append(f"missing: {v['diagnostic_features_missing']}")
         if flags:
             print(f"         [warn] {'; '.join(flags)}")
         with args.out.open("a") as f:

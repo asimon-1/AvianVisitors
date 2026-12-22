@@ -42,22 +42,34 @@ class BundleExportTests(unittest.TestCase):
         self.illustrations = self.root / "illustrations"
         self.illustrations.mkdir()
         self.catalog = self.root / "catalog.json"
-        self.catalog.write_text(json.dumps({
-            "format": "avian-visitors-trusted-taxonomy",
-            "format_version": 1,
-            "species": [{
-                "scientific_name": "Turdus migratorius",
-                "common_name": "American Robin",
-            }],
-        }), encoding="utf-8")
+        self.catalog.write_text(
+            json.dumps(
+                {
+                    "format": "avian-visitors-trusted-taxonomy",
+                    "format_version": 1,
+                    "species": [
+                        {
+                            "scientific_name": "Turdus migratorius",
+                            "common_name": "American Robin",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
         self.labels = self.root / "labels.txt"
         self.labels.write_text("Corvus corax\nNoise\n", encoding="utf-8")
         self.common = self.root / "common.json"
-        self.common.write_text(json.dumps({
-            "Turdus migratorius": "Robin from labels",
-            "Corvus corax": "Common Raven",
-            "Noise": "Noise",
-        }), encoding="utf-8")
+        self.common.write_text(
+            json.dumps(
+                {
+                    "Turdus migratorius": "Robin from labels",
+                    "Corvus corax": "Common Raven",
+                    "Noise": "Noise",
+                }
+            ),
+            encoding="utf-8",
+        )
         self.lock = self.root / "generation.lock"
         self.lock.touch(mode=0o600)
         self.lock.chmod(0o600)
@@ -68,23 +80,30 @@ class BundleExportTests(unittest.TestCase):
         self.temporary.cleanup()
 
     @staticmethod
-    def _write_image(path: Path, seed: int, *, opaque: bool = False, metadata: bool = True) -> None:
+    def _write_image(
+        path: Path, seed: int, *, opaque: bool = False, metadata: bool = True
+    ) -> None:
         background = (41, 73, 109, 255 if opaque else 0)
         image = Image.new("RGBA", (72, 56), background)
         for x in range(7, 65):
             for y in range(6, 50):
-                image.putpixel((x, y), (
-                    (x * (seed + 3) + y) % 256,
-                    (y * (seed + 5) + x) % 256,
-                    (x * y + seed * 17) % 256,
-                    255,
-                ))
+                image.putpixel(
+                    (x, y),
+                    (
+                        (x * (seed + 3) + y) % 256,
+                        (y * (seed + 5) + x) % 256,
+                        (x * y + seed * 17) % 256,
+                        255,
+                    ),
+                )
         info = PngImagePlugin.PngInfo()
         if metadata:
             info.add_text("Comment", "metadata must not survive canonicalization")
         image.save(path, format="PNG", pnginfo=info, compress_level=3)
 
-    def _export(self, output: Path | None = None, **overrides: object) -> tuple[Path, dict]:
+    def _export(
+        self, output: Path | None = None, **overrides: object
+    ) -> tuple[Path, dict]:
         output = output or self.root / "bundle.zip"
         values = {
             "illustrations": self.illustrations,
@@ -111,12 +130,15 @@ class BundleExportTests(unittest.TestCase):
         with zipfile.ZipFile(first) as archive:
             names = archive.namelist()
             manifest = json.loads(archive.read("manifest.json"))
-            self.assertEqual(names, [
-                "illustrations/turdus-migratorius-2.png",
-                "illustrations/turdus-migratorius.png",
-                exporter.LICENSE_FILE,
-                "manifest.json",
-            ])
+            self.assertEqual(
+                names,
+                [
+                    "illustrations/turdus-migratorius-2.png",
+                    "illustrations/turdus-migratorius.png",
+                    exporter.LICENSE_FILE,
+                    "manifest.json",
+                ],
+            )
             for info in archive.infolist():
                 self.assertEqual(info.date_time, exporter.ZIP_TIMESTAMP)
                 self.assertEqual(info.compress_type, zipfile.ZIP_STORED)
@@ -124,32 +146,47 @@ class BundleExportTests(unittest.TestCase):
                 self.assertFalse(info.extra)
                 self.assertFalse(info.comment)
             canonical = archive.read("illustrations/turdus-migratorius.png")
-        self.assertEqual(manifest["style"], {
-            "id": "japanese-woodblock", "name": "Japanese Woodblock",
-        })
+        self.assertEqual(
+            manifest["style"],
+            {
+                "id": "japanese-woodblock",
+                "name": "Japanese Woodblock",
+            },
+        )
         self.assertEqual(manifest["name"], "Japanese Woodblock - Local Station")
-        self.assertEqual(manifest["coverage"], {
-            "type": "selection",
-            "label": "Local station illustration library",
-            "region_codes": [],
-        })
+        self.assertEqual(
+            manifest["coverage"],
+            {
+                "type": "selection",
+                "label": "Local station illustration library",
+                "region_codes": [],
+            },
+        )
         self.assertEqual(manifest["license"]["spdx"], "CC-BY-NC-SA-4.0")
-        self.assertEqual(manifest["attribution"]["creator"], "Avian Visitors and station owner")
-        self.assertEqual(manifest["provenance"], {
-            "method": "mixed",
-            "model": "mixed historical and local image-generation models",
-            "review": "contributor-reviewed",
-        })
+        self.assertEqual(
+            manifest["attribution"]["creator"], "Avian Visitors and station owner"
+        )
+        self.assertEqual(
+            manifest["provenance"],
+            {
+                "method": "mixed",
+                "model": "mixed historical and local image-generation models",
+                "review": "contributor-reviewed",
+            },
+        )
         self.assertEqual(manifest["species"][0]["common_name"], "American Robin")
         self.assertNotIn(b"Comment", canonical)
         with Image.open(__import__("io").BytesIO(canonical)) as image:
             self.assertEqual(image.mode, "RGBA")
             pixels = image.load()
-            self.assertTrue(all(
-                not (pixels[x, y][0] or pixels[x, y][1] or pixels[x, y][2])
-                for y in range(image.height) for x in range(image.width)
-                if pixels[x, y][3] == 0
-            ))
+            self.assertTrue(
+                all(
+                    not (pixels[x, y][0] or pixels[x, y][1] or pixels[x, y][2])
+                    for y in range(image.height)
+                    for x in range(image.width)
+                    if pixels[x, y][3] == 0
+                )
+            )
 
     def test_exports_all_top_level_art_and_ignores_raw_and_metadata(self) -> None:
         self._write_image(self.illustrations / "corvus-corax.png", 11)
@@ -163,23 +200,34 @@ class BundleExportTests(unittest.TestCase):
         with zipfile.ZipFile(output) as archive:
             self.assertFalse(any("raw/" in name for name in archive.namelist()))
             manifest = json.loads(archive.read("manifest.json"))
-        raven = next(bird for bird in manifest["species"] if bird["scientific_name"] == "Corvus corax")
+        raven = next(
+            bird
+            for bird in manifest["species"]
+            if bird["scientific_name"] == "Corvus corax"
+        )
         self.assertEqual(raven["common_name"], "Common Raven")
 
     def test_catalog_precedes_labels_and_no_name_is_inferred(self) -> None:
         mapping = exporter.load_taxonomy([self.catalog], [self.labels], self.common)
-        self.assertEqual(mapping["turdus-migratorius"], ("Turdus migratorius", "American Robin"))
+        self.assertEqual(
+            mapping["turdus-migratorius"], ("Turdus migratorius", "American Robin")
+        )
         self.assertEqual(mapping["corvus-corax"], ("Corvus corax", "Common Raven"))
         self._write_image(self.illustrations / "made-up-bird.png", 17)
         with self.assertRaisesRegex(exporter.ExportError, "no trusted taxonomy"):
             self._export()
 
     def test_rejects_catalog_slug_collision(self) -> None:
-        self.catalog.write_text(json.dumps({
-            "format": "avian-visitors-trusted-taxonomy",
-            "format_version": 1,
-            "species": ["Foo-bar baz", "Foo bar-baz"],
-        }), encoding="utf-8")
+        self.catalog.write_text(
+            json.dumps(
+                {
+                    "format": "avian-visitors-trusted-taxonomy",
+                    "format_version": 1,
+                    "species": ["Foo-bar baz", "Foo bar-baz"],
+                }
+            ),
+            encoding="utf-8",
+        )
         with self.assertRaisesRegex(exporter.ExportError, "multiple species"):
             exporter.load_taxonomy([self.catalog], [], None)
 
@@ -211,7 +259,9 @@ class BundleExportTests(unittest.TestCase):
             self.illustrations / "turdus-migratorius.png",
             self.illustrations / "corvus-corax.png",
         )
-        with self.assertRaisesRegex(exporter.ExportError, "identical after canonicalization"):
+        with self.assertRaisesRegex(
+            exporter.ExportError, "identical after canonicalization"
+        ):
             self._export()
 
     def test_rejects_opaque_image(self) -> None:
@@ -222,7 +272,12 @@ class BundleExportTests(unittest.TestCase):
     @staticmethod
     def _replace_ihdr_width(data: bytes, width: int) -> bytes:
         payload = struct.pack(">I", width) + data[20:29]
-        return data[:16] + payload + struct.pack(">I", zlib.crc32(b"IHDR" + payload) & 0xFFFFFFFF) + data[33:]
+        return (
+            data[:16]
+            + payload
+            + struct.pack(">I", zlib.crc32(b"IHDR" + payload) & 0xFFFFFFFF)
+            + data[33:]
+        )
 
     @staticmethod
     def _replace_ihdr_dimensions(data: bytes, width: int, height: int) -> bytes:
@@ -238,19 +293,29 @@ class BundleExportTests(unittest.TestCase):
 
     def test_preflight_rejects_dimension_bomb_before_decode(self) -> None:
         path = self.illustrations / "turdus-migratorius.png"
-        path.write_bytes(self._replace_ihdr_width(path.read_bytes(), exporter.MAX_IMAGE_SIDE + 1))
+        path.write_bytes(
+            self._replace_ihdr_width(path.read_bytes(), exporter.MAX_IMAGE_SIDE + 1)
+        )
         (self.illustrations / "turdus-migratorius-2.png").unlink()
-        with mock.patch("PIL.Image.open", side_effect=AssertionError("decoder must not run")):
-            with self.assertRaisesRegex(exporter.ExportError, "dimensions exceed"):
-                self._export()
+        with (
+            mock.patch(
+                "PIL.Image.open", side_effect=AssertionError("decoder must not run")
+            ),
+            self.assertRaisesRegex(exporter.ExportError, "dimensions exceed"),
+        ):
+            self._export()
 
     def test_preflight_rejects_over_four_megapixels_before_decode(self) -> None:
         path = self.illustrations / "turdus-migratorius.png"
         path.write_bytes(self._replace_ihdr_dimensions(path.read_bytes(), 2001, 2000))
         (self.illustrations / "turdus-migratorius-2.png").unlink()
-        with mock.patch("PIL.Image.open", side_effect=AssertionError("decoder must not run")):
-            with self.assertRaisesRegex(exporter.ExportError, "dimensions exceed"):
-                self._export()
+        with (
+            mock.patch(
+                "PIL.Image.open", side_effect=AssertionError("decoder must not run")
+            ),
+            self.assertRaisesRegex(exporter.ExportError, "dimensions exceed"),
+        ):
+            self._export()
 
     def test_four_megapixel_canonicalization_has_pi_safe_peak_rss(self) -> None:
         large = self.root / "large.png"
@@ -274,7 +339,10 @@ class BundleExportTests(unittest.TestCase):
         )
         process = subprocess.run(
             [sys.executable, "-c", code, str(large)],
-            check=False, capture_output=True, text=True, timeout=30,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         self.assertEqual(process.returncode, 0, process.stderr)
         result = json.loads(process.stdout)
@@ -284,7 +352,10 @@ class BundleExportTests(unittest.TestCase):
     def test_preflight_rejects_animation_bad_crc_and_polyglot_tail(self) -> None:
         original = (self.illustrations / "turdus-migratorius.png").read_bytes()
         cases = [
-            (self._insert_chunk(original, b"acTL", struct.pack(">II", 1, 0)), "animated"),
+            (
+                self._insert_chunk(original, b"acTL", struct.pack(">II", 1, 0)),
+                "animated",
+            ),
             (original[:-5] + bytes([original[-5] ^ 1]) + original[-4:], "checksum"),
             (original + b"payload", "trailing"),
         ]
@@ -309,11 +380,15 @@ class BundleExportTests(unittest.TestCase):
 
     def test_tiny_sources_still_reserve_full_archive_headroom(self) -> None:
         just_short = exporter.MAX_ARCHIVE_BYTES + exporter.FREE_SPACE_FLOOR - 1
-        with mock.patch.object(
-            exporter.shutil, "disk_usage", return_value=SimpleNamespace(free=just_short)
+        with (
+            mock.patch.object(
+                exporter.shutil,
+                "disk_usage",
+                return_value=SimpleNamespace(free=just_short),
+            ),
+            self.assertRaisesRegex(exporter.ExportError, "free disk space"),
         ):
-            with self.assertRaisesRegex(exporter.ExportError, "free disk space"):
-                self._export()
+            self._export()
         self.assertEqual(list(self.root.glob(".bundle.zip.*.tmp")), [])
 
     def test_export_ceiling_and_disk_reserve_match_768_mib(self) -> None:
@@ -323,9 +398,15 @@ class BundleExportTests(unittest.TestCase):
         self.assertEqual(exporter.MAX_EXPANDED_BYTES, 640 * 1024 * 1024)
         required = 768 * 1024 * 1024 + exporter.FREE_SPACE_FLOOR
         for available in (required - 1, required):
-            with mock.patch.object(exporter.shutil, "disk_usage", return_value=SimpleNamespace(free=available)):
+            with mock.patch.object(
+                exporter.shutil,
+                "disk_usage",
+                return_value=SimpleNamespace(free=available),
+            ):
                 if available < required:
-                    with self.assertRaisesRegex(exporter.ExportError, "free disk space"):
+                    with self.assertRaisesRegex(
+                        exporter.ExportError, "free disk space"
+                    ):
                         exporter._ensure_disk_space(self.root)
                 else:
                     exporter._ensure_disk_space(self.root)
@@ -355,9 +436,13 @@ class BundleExportTests(unittest.TestCase):
         output = self.root / "bundle.zip"
         output.write_bytes(b"existing")
         failure = OSError(errno.ENOSPC, "synthetic disk full")
-        with mock.patch.object(exporter.zipfile.ZipFile, "writestr", side_effect=failure):
-            with self.assertRaises(OSError) as caught:
-                self._export(output)
+        with (
+            mock.patch.object(
+                exporter.zipfile.ZipFile, "writestr", side_effect=failure
+            ),
+            self.assertRaises(OSError) as caught,
+        ):
+            self._export(output)
         self.assertEqual(caught.exception.errno, errno.ENOSPC)
         self.assertEqual(output.read_bytes(), b"existing")
         self.assertEqual(list(self.root.glob(".bundle.zip.*.tmp")), [])
@@ -365,9 +450,15 @@ class BundleExportTests(unittest.TestCase):
     def test_atomic_validation_failure_preserves_output_and_cleans_stage(self) -> None:
         output = self.root / "bundle.zip"
         output.write_bytes(b"existing")
-        with mock.patch.object(exporter, "_validate_archive", side_effect=exporter.ExportError("synthetic validation failure")):
-            with self.assertRaisesRegex(exporter.ExportError, "synthetic"):
-                self._export(output)
+        with (
+            mock.patch.object(
+                exporter,
+                "_validate_archive",
+                side_effect=exporter.ExportError("synthetic validation failure"),
+            ),
+            self.assertRaisesRegex(exporter.ExportError, "synthetic"),
+        ):
+            self._export(output)
         self.assertEqual(output.read_bytes(), b"existing")
         self.assertEqual(list(self.root.glob(".bundle.zip.*.tmp")), [])
 
@@ -376,7 +467,9 @@ class BundleExportTests(unittest.TestCase):
         shared.mkdir()
         shared.chmod(0o777)
         try:
-            with self.assertRaisesRegex(exporter.ExportError, "unsafe local replacement"):
+            with self.assertRaisesRegex(
+                exporter.ExportError, "unsafe local replacement"
+            ):
                 self._export(shared / "bundle.zip")
         finally:
             shared.chmod(0o700)
@@ -391,14 +484,16 @@ class BundleExportTests(unittest.TestCase):
 
         def replace_stage(raw, manifest, manifest_bytes, names):
             result = original(raw, manifest, manifest_bytes, names)
-            stage, = self.root.glob(".bundle.zip.*.tmp")
+            (stage,) = self.root.glob(".bundle.zip.*.tmp")
             stage.unlink()
             stage.symlink_to(victim)
             return result
 
-        with mock.patch.object(exporter, "_validate_archive", side_effect=replace_stage):
-            with self.assertRaisesRegex(exporter.ExportError, "stage path changed"):
-                self._export(output)
+        with (
+            mock.patch.object(exporter, "_validate_archive", side_effect=replace_stage),
+            self.assertRaisesRegex(exporter.ExportError, "stage path changed"),
+        ):
+            self._export(output)
         self.assertEqual(output.read_bytes(), b"existing")
         self.assertEqual(victim.read_bytes(), b"must survive")
         self.assertEqual(list(self.root.glob(".bundle.zip.*.tmp")), [])
@@ -417,7 +512,10 @@ class BundleExportTests(unittest.TestCase):
             return value
 
         with mock.patch.object(exporter, "canonical_png", side_effect=mutate):
-            with self.assertRaisesRegex(exporter.ExportError, "changed (?:before it could be read|during export)"):
+            with self.assertRaisesRegex(
+                exporter.ExportError,
+                "changed (?:before it could be read|during export)",
+            ):
                 self._export()
         self.assertFalse((self.root / "bundle.zip").exists())
 
@@ -437,16 +535,28 @@ class BundleExportTests(unittest.TestCase):
 
     def test_cli_emits_one_bounded_json_result(self) -> None:
         output = self.root / "cli.zip"
-        process = subprocess.run([
-            sys.executable,
-            str(Path(exporter.__file__)),
-            "--illustrations", str(self.illustrations),
-            "--catalog", str(self.catalog),
-            "--label-file", str(self.labels),
-            "--common-names", str(self.common),
-            "--generation-lock", str(self.lock),
-            "--output", str(output),
-        ], check=False, capture_output=True, text=True, timeout=30)
+        process = subprocess.run(
+            [
+                sys.executable,
+                str(Path(exporter.__file__)),
+                "--illustrations",
+                str(self.illustrations),
+                "--catalog",
+                str(self.catalog),
+                "--label-file",
+                str(self.labels),
+                "--common-names",
+                str(self.common),
+                "--generation-lock",
+                str(self.lock),
+                "--output",
+                str(output),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
         payload = json.loads(process.stdout)
         self.assertEqual(process.returncode, 0, process.stderr + process.stdout)
         self.assertTrue(payload["ok"])
@@ -457,17 +567,24 @@ class BundleExportTests(unittest.TestCase):
         project = Path(__file__).resolve().parents[2]
         gap = project / "avian/scripts/bundle-taxonomy-v1.json"
         mapping = exporter.load_taxonomy([gap], [], None)
-        self.assertEqual(set(mapping), {
-            "gymnogyps-californianus",
-            "leiothlypis-lucidae",
-            "oreothlypis-ruficapilla",
-            "urile-penicillatus",
-        })
+        self.assertEqual(
+            set(mapping),
+            {
+                "gymnogyps-californianus",
+                "leiothlypis-lucidae",
+                "oreothlypis-ruficapilla",
+                "urile-penicillatus",
+            },
+        )
 
     def test_release_taxonomy_covers_all_333_shipped_artwork_species(self) -> None:
         catalogs = exporter._default_existing(exporter.DEFAULT_CATALOGS)
         labels = exporter._default_existing(exporter.DEFAULT_LABELS)
-        common = exporter.DEFAULT_COMMON_NAMES if exporter.DEFAULT_COMMON_NAMES.exists() else None
+        common = (
+            exporter.DEFAULT_COMMON_NAMES
+            if exporter.DEFAULT_COMMON_NAMES.exists()
+            else None
+        )
         self.assertTrue(catalogs)
         self.assertFalse(any(".avian" in path.parts for path in catalogs))
         mapping = exporter.load_taxonomy(catalogs, labels, common)
@@ -476,19 +593,23 @@ class BundleExportTests(unittest.TestCase):
             if not path.is_file() or not exporter.SOURCE_NAME.fullmatch(path.name):
                 continue
             stem = path.stem
-            artwork_slugs.add(stem[:-2] if stem.endswith("-2") else stem)
+            artwork_slugs.add(stem.removesuffix("-2"))
         self.assertEqual(len(artwork_slugs), 333)
         self.assertEqual(artwork_slugs - set(mapping), set())
 
     def test_php_contract_is_full_admin_exact_uncached_and_separate(self) -> None:
-        endpoint = (Path(__file__).resolve().parents[1] / "api/export.php").read_text(encoding="utf-8")
+        endpoint = (Path(__file__).resolve().parents[1] / "api/export.php").read_text(
+            encoding="utf-8"
+        )
         branch = endpoint.index("if ($what === 'bundle')")
-        branch_end = (endpoint.index("$requestedEducatorScope", branch)
-                      if "$requestedEducatorScope" in endpoint
-                      else endpoint.index("if ($what === 'detections')", branch))
+        branch_end = (
+            endpoint.index("$requestedEducatorScope", branch)
+            if "$requestedEducatorScope" in endpoint
+            else endpoint.index("if ($what === 'detections')", branch)
+        )
         bundle_branch = endpoint[branch:branch_end]
         if "$requestedEducatorScope" in endpoint:
-            self.assertIn("avian_require_admin();", endpoint[branch:branch + 200])
+            self.assertIn("avian_require_admin();", endpoint[branch : branch + 200])
         else:
             self.assertIn("avian_require_admin();", endpoint[:branch])
         self.assertIn("!== 'what=bundle'", endpoint)
@@ -502,13 +623,20 @@ class BundleExportTests(unittest.TestCase):
         self.assertIn("$streamDeadline", endpoint)
         self.assertIn("$sent < $size", endpoint)
         self.assertNotIn("set_time_limit(0)", bundle_branch)
-        self.assertLess(endpoint.index("@unlink($temporary)", branch), endpoint.index("header('Content-Type: application/zip')", branch))
+        self.assertLess(
+            endpoint.index("@unlink($temporary)", branch),
+            endpoint.index("header('Content-Type: application/zip')", branch),
+        )
         self.assertNotIn("--library", bundle_branch)
         if "$requestedEducatorScope" in endpoint:
             self.assertLess(branch, endpoint.index("$requestedEducatorScope"))
-            self.assertLess(endpoint.index("educator_assert_no_maintenance_marker"), branch)
+            self.assertLess(
+                endpoint.index("educator_assert_no_maintenance_marker"), branch
+            )
 
-    def test_coordination_locks_are_reboot_durable_and_generation_is_shared(self) -> None:
+    def test_coordination_locks_are_reboot_durable_and_generation_is_shared(
+        self,
+    ) -> None:
         project = Path(__file__).resolve().parents[2]
         for relative in (
             "scripts/install_services.sh",
@@ -531,7 +659,9 @@ class BundleExportTests(unittest.TestCase):
             self.assertIn("systemd-tmpfiles --create", source, relative)
             self.assertIn("%u:%g:%a:%h", source, relative)
         generate_php = (project / "avian/api/generate.php").read_text(encoding="utf-8")
-        generate_worker = (project / "avian/scripts/generate_one.py").read_text(encoding="utf-8")
+        generate_worker = (project / "avian/scripts/generate_one.py").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("/run/lock/avian-generation.lock", generate_php)
         self.assertIn("AVIAN_GENERATION_LOCK", generate_php)
         self.assertIn("AVIAN_GENERATION_LOCK", generate_worker)
@@ -570,7 +700,9 @@ class BundleExportTests(unittest.TestCase):
         project = Path(__file__).resolve().parents[2]
         endpoint_source = (project / "avian/api/export.php").read_text(encoding="utf-8")
         if "educator-scope.php" in endpoint_source:
-            self.skipTest("station endpoint requires provisioned admin-state integration tests")
+            self.skipTest(
+                "station endpoint requires provisioned admin-state integration tests"
+            )
         site = self.root / "site"
         for relative in (
             "avian/api/admin-auth.php",
@@ -597,15 +729,17 @@ class BundleExportTests(unittest.TestCase):
                 self.skipTest("loopback sockets are unavailable")
             port = reservation.getsockname()[1]
         environment = os.environ.copy()
-        environment.update({
-            "AV_REQUIRE_AUTH": "1",
-            "AV_ADMIN_PASSWORD": "testpass",
-            "AVIAN_EXPORT_ILLUSTRATIONS": str(self.illustrations),
-            "AVIAN_EXPORT_CATALOG": str(self.catalog),
-            "AVIAN_EXPORT_GENERATION_LOCK": str(self.lock),
-            "AVIAN_EXPORT_REQUEST_LOCK": str(request_lock),
-            "TMPDIR": str(php_temp),
-        })
+        environment.update(
+            {
+                "AV_REQUIRE_AUTH": "1",
+                "AV_ADMIN_PASSWORD": "testpass",
+                "AVIAN_EXPORT_ILLUSTRATIONS": str(self.illustrations),
+                "AVIAN_EXPORT_CATALOG": str(self.catalog),
+                "AVIAN_EXPORT_GENERATION_LOCK": str(self.lock),
+                "AVIAN_EXPORT_REQUEST_LOCK": str(request_lock),
+                "TMPDIR": str(php_temp),
+            }
+        )
         server = subprocess.Popen(
             [shutil.which("php") or "php", "-S", f"127.0.0.1:{port}", "-t", str(site)],
             stdout=subprocess.PIPE,
@@ -617,7 +751,10 @@ class BundleExportTests(unittest.TestCase):
             deadline = time.monotonic() + 5
             while True:
                 if server.poll() is not None:
-                    self.fail("PHP server stopped: " + ((server.stdout.read() if server.stdout else "")[-1000:]))
+                    self.fail(
+                        "PHP server stopped: "
+                        + ((server.stdout.read() if server.stdout else "")[-1000:])
+                    )
                 try:
                     with socket.create_connection(("127.0.0.1", port), timeout=0.1):
                         break
@@ -635,7 +772,9 @@ class BundleExportTests(unittest.TestCase):
                 connection.request(method, path, headers=headers)
                 response = connection.getresponse()
                 status = response.status
-                response_headers = {key.lower(): value for key, value in response.getheaders()}
+                response_headers = {
+                    key.lower(): value for key, value in response.getheaders()
+                }
                 body = response.read()
                 connection.close()
                 return status, response_headers, body
@@ -645,9 +784,13 @@ class BundleExportTests(unittest.TestCase):
             self.assertEqual(headers.get("cache-control"), "no-store")
             with request_lock.open("rb") as held:
                 fcntl.flock(held.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                status, _, body = request("GET", "/avian/api/export.php?what=bundle", True)
+                status, _, body = request(
+                    "GET", "/avian/api/export.php?what=bundle", True
+                )
                 self.assertEqual(status, 409, body[:500])
-            status, headers, body = request("GET", "/avian/api/export.php?what=bundle", True)
+            status, headers, body = request(
+                "GET", "/avian/api/export.php?what=bundle", True
+            )
             self.assertEqual(status, 200, body[:1000])
             self.assertEqual(headers.get("content-type"), "application/zip")
             self.assertEqual(headers.get("cache-control"), "no-store")
@@ -658,7 +801,9 @@ class BundleExportTests(unittest.TestCase):
             downloaded.write_bytes(body)
             if bundle_validate is not None:
                 bundle_validate.validate_archive(downloaded, producer_contract=True)
-            status, headers, _ = request("POST", "/avian/api/export.php?what=bundle", True)
+            status, headers, _ = request(
+                "POST", "/avian/api/export.php?what=bundle", True
+            )
             self.assertEqual(status, 405)
             self.assertEqual(headers.get("allow"), "GET")
             status, _, _ = request("GET", "/avian/api/export.php?what=bundle&x=1", True)
@@ -684,9 +829,14 @@ class BundleExportTests(unittest.TestCase):
 
         site = self.root / "site"
         for relative in (
-            "avian/api/export.php", "avian/api/admin-auth.php", "avian/api/admin-state.php",
-            "avian/api/educator-scope.php", "avian/api/educator-state.php", "avian/api/educator-store.php",
-            "avian/scripts/bundle_export.py", "avian/scripts/bundle-taxonomy-v1.json",
+            "avian/api/export.php",
+            "avian/api/admin-auth.php",
+            "avian/api/admin-state.php",
+            "avian/api/educator-scope.php",
+            "avian/api/educator-state.php",
+            "avian/api/educator-store.php",
+            "avian/scripts/bundle_export.py",
+            "avian/scripts/bundle-taxonomy-v1.json",
         ):
             destination = site / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -720,23 +870,27 @@ class BundleExportTests(unittest.TestCase):
             encoding="ascii",
         )
         environment = os.environ.copy()
-        environment.update({
-            "AV_REQUIRE_AUTH": "1",
-            "AV_ADMIN_STATE_FILE": str(admin_state),
-            "AV_ADMIN_STATE_TEST_METADATA": "1",
-            "AV_EDUCATOR_LOCK_FILE": str(educator_lock),
-            "AV_EDUCATOR_STATE_FILE": str(educator_state),
-            "AV_EDUCATOR_MAINTENANCE_FILE": str(maintenance),
-            "AV_EDUCATOR_STORE_TEST_METADATA": "1",
-            "AV_EDUCATOR_STATE_TEST_METADATA": "1",
-            "AVIAN_EXPORT_ILLUSTRATIONS": str(self.illustrations),
-            "AVIAN_EXPORT_CATALOG": str(self.catalog),
-            "AVIAN_EXPORT_GENERATION_LOCK": str(self.lock),
-            "AVIAN_EXPORT_REQUEST_LOCK": str(request_lock),
-            "TMPDIR": str(self.root),
-        })
+        environment.update(
+            {
+                "AV_REQUIRE_AUTH": "1",
+                "AV_ADMIN_STATE_FILE": str(admin_state),
+                "AV_ADMIN_STATE_TEST_METADATA": "1",
+                "AV_EDUCATOR_LOCK_FILE": str(educator_lock),
+                "AV_EDUCATOR_STATE_FILE": str(educator_state),
+                "AV_EDUCATOR_MAINTENANCE_FILE": str(maintenance),
+                "AV_EDUCATOR_STORE_TEST_METADATA": "1",
+                "AV_EDUCATOR_STATE_TEST_METADATA": "1",
+                "AVIAN_EXPORT_ILLUSTRATIONS": str(self.illustrations),
+                "AVIAN_EXPORT_CATALOG": str(self.catalog),
+                "AVIAN_EXPORT_GENERATION_LOCK": str(self.lock),
+                "AVIAN_EXPORT_REQUEST_LOCK": str(request_lock),
+                "TMPDIR": str(self.root),
+            }
+        )
 
-        def invoke(query: str, get: dict[str, object], *, authorized: bool, method: str = "GET"):
+        def invoke(
+            query: str, get: dict[str, object], *, authorized: bool, method: str = "GET"
+        ):
             server = {
                 "REQUEST_METHOD": method,
                 "QUERY_STRING": query,
@@ -745,18 +899,29 @@ class BundleExportTests(unittest.TestCase):
             }
             cookies = {"avian_admin": session_id} if authorized else {}
             code = (
-                "$_GET=json_decode(" + json.dumps(json.dumps(get)) + ",true);"
-                + "$_SERVER=json_decode(" + json.dumps(json.dumps(server)) + ",true);"
-                + "$_COOKIE=json_decode(" + json.dumps(json.dumps(cookies)) + ",true);"
+                "$_GET=json_decode("
+                + json.dumps(json.dumps(get))
+                + ",true);"
+                + "$_SERVER=json_decode("
+                + json.dumps(json.dumps(server))
+                + ",true);"
+                + "$_COOKIE=json_decode("
+                + json.dumps(json.dumps(cookies))
+                + ",true);"
                 + 'register_shutdown_function(function(){fwrite(STDERR,"\\nSTATUS:".(http_response_code()?:200));});'
-                + "include " + json.dumps(str(endpoint)) + ";"
+                + "include "
+                + json.dumps(str(endpoint))
+                + ";"
             )
             process = subprocess.run(
                 [
                     shutil.which("php") or "php",
-                    "-d", "display_errors=0",
-                    "-d", "session.save_path=" + str(session_dir),
-                    "-r", code,
+                    "-d",
+                    "display_errors=0",
+                    "-d",
+                    "session.save_path=" + str(session_dir),
+                    "-r",
+                    code,
                 ],
                 check=False,
                 capture_output=True,
@@ -764,7 +929,11 @@ class BundleExportTests(unittest.TestCase):
                 timeout=30,
             )
             marker = __import__("re").search(rb"STATUS:(\d+)\s*$", process.stderr)
-            return (int(marker.group(1)) if marker else 0), process.stdout, process.stderr
+            return (
+                (int(marker.group(1)) if marker else 0),
+                process.stdout,
+                process.stderr,
+            )
 
         status, body, _ = invoke("what=bundle", {"what": "bundle"}, authorized=False)
         self.assertEqual(status, 401, body[:500])
@@ -783,7 +952,9 @@ class BundleExportTests(unittest.TestCase):
         ):
             status, body, _ = invoke(query, get, authorized=True)
             self.assertEqual(status, 400, (query, body[:500]))
-        status, body, _ = invoke("what=bundle", {"what": "bundle"}, authorized=True, method="POST")
+        status, body, _ = invoke(
+            "what=bundle", {"what": "bundle"}, authorized=True, method="POST"
+        )
         self.assertEqual(status, 405, body[:500])
         status, body, error = invoke("what=bundle", {"what": "bundle"}, authorized=True)
         self.assertEqual(status, 200, error[-1000:] + body[:500])
@@ -792,7 +963,9 @@ class BundleExportTests(unittest.TestCase):
         with zipfile.ZipFile(archive_path) as archive:
             manifest_bytes = archive.read("manifest.json")
             manifest = json.loads(manifest_bytes)
-            names = [name for name in archive.namelist() if name.startswith("illustrations/")]
+            names = [
+                name for name in archive.namelist() if name.startswith("illustrations/")
+            ]
         with archive_path.open("rb") as raw:
             checked = exporter._validate_archive(raw, manifest, manifest_bytes, names)
         self.assertEqual((checked["species"], checked["objects"]), (1, 2))

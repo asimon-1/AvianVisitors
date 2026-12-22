@@ -1,12 +1,12 @@
 """Contract tests for the read-only official publication verifier."""
+
 from __future__ import annotations
 
 import hashlib
 import importlib.util
-from pathlib import Path
 import unittest
+from pathlib import Path
 from unittest import mock
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "verify_official_bundle_publication.py"
@@ -23,7 +23,9 @@ class OfficialBundlePublicationTests(unittest.TestCase):
         )
         by_authority = {}
         for payload in lock["payloads"]:
-            by_authority.setdefault(payload["authority"], set()).add(payload["manifest_sha256"])
+            by_authority.setdefault(payload["authority"], set()).add(
+                payload["manifest_sha256"]
+            )
         self.assertEqual(
             by_authority["station-install"],
             {
@@ -47,12 +49,16 @@ class OfficialBundlePublicationTests(unittest.TestCase):
 
     def test_plan_commitment_is_order_independent_and_content_bound(self) -> None:
         first = {
-            "kind": "manifest", "r2_key": "bundles/manifests/sha256/aa/" + "a" * 64 + ".json",
-            "sha256": "a" * 64, "bytes": 100,
+            "kind": "manifest",
+            "r2_key": "bundles/manifests/sha256/aa/" + "a" * 64 + ".json",
+            "sha256": "a" * 64,
+            "bytes": 100,
         }
         second = {
-            "kind": "object", "r2_key": "bundles/objects/sha256/bb/" + "b" * 64 + ".png",
-            "sha256": "b" * 64, "bytes": 200,
+            "kind": "object",
+            "r2_key": "bundles/objects/sha256/bb/" + "b" * 64 + ".png",
+            "sha256": "b" * 64,
+            "bytes": 200,
         }
         left = publication.plan_summary({"first": first, "second": second})
         right = publication.plan_summary({"second": second, "first": first})
@@ -60,7 +66,9 @@ class OfficialBundlePublicationTests(unittest.TestCase):
         changed = {**second, "bytes": 201}
         self.assertNotEqual(
             left["plan_sha256"],
-            publication.plan_summary({"first": first, "second": changed})["plan_sha256"],
+            publication.plan_summary({"first": first, "second": changed})[
+                "plan_sha256"
+            ],
         )
 
     def test_live_content_smoke_hashes_the_manifest_and_every_object(self) -> None:
@@ -74,16 +82,24 @@ class OfficialBundlePublicationTests(unittest.TestCase):
             "name": "Official Test",
             "description": "A locked smoke fixture.",
             "style": {"id": "test-style", "name": "Test Style"},
-            "coverage": {"type": "region", "label": "California", "region_codes": ["US-CA"]},
-            "species": [{
-                "scientific_name": "Corvus brachyrhynchos",
-                "poses": [{
-                    "id": "perched",
-                    "file": "illustrations/corvus-brachyrhynchos.png",
-                    "sha256": artwork_sha,
-                    "bytes": len(artwork),
-                }],
-            }],
+            "coverage": {
+                "type": "region",
+                "label": "California",
+                "region_codes": ["US-CA"],
+            },
+            "species": [
+                {
+                    "scientific_name": "Corvus brachyrhynchos",
+                    "poses": [
+                        {
+                            "id": "perched",
+                            "file": "illustrations/corvus-brachyrhynchos.png",
+                            "sha256": artwork_sha,
+                            "bytes": len(artwork),
+                        }
+                    ],
+                }
+            ],
             "license": {"spdx": "CC-BY-NC-SA-4.0"},
             "attribution": {
                 "creator": "Avian Visitors",
@@ -102,18 +118,27 @@ class OfficialBundlePublicationTests(unittest.TestCase):
             "object_count": 1,
             "object_bytes": len(artwork),
             "object_inventory_sha256": publication.inventory_sha256(
-                publication.object_inventory(publication.manager.validate_manifest(manifest))
+                publication.object_inventory(
+                    publication.manager.validate_manifest(manifest)
+                )
             ),
-            "source": {"kind": "object-tree", "manifest": f"manifests/{manifest_sha}.json"},
+            "source": {
+                "kind": "object-tree",
+                "manifest": f"manifests/{manifest_sha}.json",
+            },
         }
         plan = {
             publication.manifest_key(manifest_sha): {
-                "kind": "manifest", "r2_key": publication.manifest_key(manifest_sha),
-                "sha256": manifest_sha, "bytes": len(raw),
+                "kind": "manifest",
+                "r2_key": publication.manifest_key(manifest_sha),
+                "sha256": manifest_sha,
+                "bytes": len(raw),
             },
             publication.object_key(artwork_sha): {
-                "kind": "object", "r2_key": publication.object_key(artwork_sha),
-                "sha256": artwork_sha, "bytes": len(artwork),
+                "kind": "object",
+                "r2_key": publication.object_key(artwork_sha),
+                "sha256": artwork_sha,
+                "bytes": len(artwork),
             },
         }
         lock = {"payloads": [payload], "publication": publication.plan_summary(plan)}
@@ -126,13 +151,23 @@ class OfficialBundlePublicationTests(unittest.TestCase):
         def request(url, method, maximum):
             calls.append((url, method, maximum))
             if url == publication.manifest_url(manifest_sha):
-                return {**headers, "content-type": "application/json", "content-length": str(len(raw))}, raw
+                return {
+                    **headers,
+                    "content-type": "application/json",
+                    "content-length": str(len(raw)),
+                }, raw
             if url == publication.object_url(artwork_sha):
-                return {**headers, "content-type": "image/png", "content-length": str(len(artwork))}, artwork
+                return {
+                    **headers,
+                    "content-type": "image/png",
+                    "content-length": str(len(artwork)),
+                }, artwork
             raise AssertionError(url)
 
         with mock.patch.object(publication, "public_request", side_effect=request):
-            summary, _records = publication.verify_live(lock, head_only=False, workers=1)
+            summary, _records = publication.verify_live(
+                lock, head_only=False, workers=1
+            )
         self.assertEqual(summary, lock["publication"])
         self.assertEqual(
             calls,

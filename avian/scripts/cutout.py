@@ -21,7 +21,9 @@ Usage:
     python3 cutout.py calypte-anna         # one slug (both poses)
     python3 cutout.py calypte-anna-2 --force
 """
+
 from __future__ import annotations
+
 import argparse
 import sys
 from pathlib import Path
@@ -31,27 +33,45 @@ import build_masks
 
 def main() -> int:
     here = Path(__file__).resolve().parents[1]
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("slugs", nargs="*",
-                    help="Slugs to process (e.g. calypte-anna). Default: all.")
-    ap.add_argument("--dir", type=Path, default=here / "assets" / "illustrations",
-                    help="Illustration directory (default: avian/assets/illustrations/)")
-    ap.add_argument("--model", default="birefnet-general",
-                    help="rembg model name (default: birefnet-general)")
-    ap.add_argument("--margin", type=float, default=0.02,
-                    help="Even margin around the bird, as a fraction of its "
-                         "long side (default: 0.02)")
-    ap.add_argument("--force", action="store_true",
-                    help="Re-cut illustrations that already have transparency")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "slugs", nargs="*", help="Slugs to process (e.g. calypte-anna). Default: all."
+    )
+    ap.add_argument(
+        "--dir",
+        type=Path,
+        default=here / "assets" / "illustrations",
+        help="Illustration directory (default: avian/assets/illustrations/)",
+    )
+    ap.add_argument(
+        "--model",
+        default="birefnet-general",
+        help="rembg model name (default: birefnet-general)",
+    )
+    ap.add_argument(
+        "--margin",
+        type=float,
+        default=0.02,
+        help="Even margin around the bird, as a fraction of its "
+        "long side (default: 0.02)",
+    )
+    ap.add_argument(
+        "--force",
+        action="store_true",
+        help="Re-cut illustrations that already have transparency",
+    )
     args = ap.parse_args()
 
     try:
-        from rembg import new_session, remove
         from image_files import open_source_image, save_png_atomic
+        from rembg import new_session, remove
     except ImportError:
-        print("error: needs Pillow + rembg (pip install -r requirements.txt)",
-              file=sys.stderr)
+        print(
+            "error: needs Pillow + rembg (pip install -r requirements.txt)",
+            file=sys.stderr,
+        )
         return 2
 
     if args.slugs:
@@ -63,7 +83,10 @@ def main() -> int:
                 paths.append(flight)
         missing = [p for p in paths if not p.exists()]
         if missing:
-            print("error: not found: " + ", ".join(p.name for p in missing), file=sys.stderr)
+            print(
+                "error: not found: " + ", ".join(p.name for p in missing),
+                file=sys.stderr,
+            )
             return 2
     else:
         paths = sorted(args.dir.glob("*.png"))
@@ -76,10 +99,16 @@ def main() -> int:
     for p in paths:
         original_identity = build_masks.regular_file_identity(p)
         with open_source_image(p.read_bytes()) as im:
-            if not args.force and im.mode == "RGBA" and im.getchannel("A").getextrema()[0] == 0:
+            if (
+                not args.force
+                and im.mode == "RGBA"
+                and im.getchannel("A").getextrema()[0] == 0
+            ):
                 skipped += 1
                 continue
-            cut = remove(im.convert("RGB"), session=session)  # RGBA, ground -> transparent
+            cut = remove(
+                im.convert("RGB"), session=session
+            )  # RGBA, ground -> transparent
         bbox = cut.getchannel("A").getbbox()
         if bbox:
             pad = round(args.margin * max(bbox[2] - bbox[0], bbox[3] - bbox[1]))

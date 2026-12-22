@@ -4,15 +4,12 @@ import unittest
 from datetime import datetime
 from unittest.mock import patch
 
-from scripts.utils import db
-from scripts.utils import notifications
+from scripts.utils import db, notifications
 from scripts.utils.notifications import sendAppriseNotifications
-
 from tests.helpers import Settings
 
 
 class TestAppriseNotifications(unittest.TestCase):
-
     def setUp(self):
         db.DB_PATH = self.db_file
 
@@ -23,7 +20,7 @@ class TestAppriseNotifications(unittest.TestCase):
         cls.apprise_config_file = "test_apprise_config"
 
     def create_test_db(self):
-        """ create a database connection to a SQLite database """
+        """create a database connection to a SQLite database"""
         conn = None
         try:
             conn = sqlite3.connect(self.db_file)
@@ -36,10 +33,12 @@ class TestAppriseNotifications(unittest.TestCase):
                                         ); """
             cur = conn.cursor()
             cur.execute(sql_create_detections_table)
-            sql = ''' INSERT INTO detections(Sci_Name, Com_Name, Date)
-                  VALUES(?,?,?) '''
+            sql = """ INSERT INTO detections(Sci_Name, Com_Name, Date)
+                  VALUES(?,?,?) """
 
-            today = datetime.now().strftime("%Y-%m-%d")  # SQLite stores date as YYYY-MM-DD
+            today = datetime.now().strftime(
+                "%Y-%m-%d"
+            )  # SQLite stores date as YYYY-MM-DD
             cur.execute(sql, ["Myiarchus crinitus", "Great Crested Flycatcher", today])
             conn.commit()
 
@@ -50,10 +49,12 @@ class TestAppriseNotifications(unittest.TestCase):
                 conn.close()
 
     def create_apprise_config(self):
-        with open(self.apprise_body_file, 'w') as f:
-            f.write('A $comname ($sciname) was just detected with a confidence of $confidencepct ($reason)')
-        with open(self.apprise_config_file, 'w') as f:
-            f.write('a dummy config')
+        with open(self.apprise_body_file, "w") as f:
+            f.write(
+                "A $comname ($sciname) was just detected with a confidence of $confidencepct ($reason)"
+            )
+        with open(self.apprise_config_file, "w") as f:
+            f.write("a dummy config")
         notifications.APPRISE_BODY = self.apprise_body_file
         notifications.APPRISE_CONFIG = self.apprise_config_file
 
@@ -79,11 +80,11 @@ class TestAppriseNotifications(unittest.TestCase):
             "longitude": "-1",
             "cutoff": "0.7",
             "sens": "1.25",
-            "overlap": "0.0"
+            "overlap": "0.0",
         }
 
-    @patch('scripts.utils.helpers._load_settings')
-    @patch('scripts.utils.notifications.notify')
+    @patch("scripts.utils.helpers._load_settings")
+    @patch("scripts.utils.notifications.notify")
     def test_notifications(self, mock_notify, mock_load_settings):
         self.create_test_db()
         self.create_apprise_config()
@@ -105,7 +106,7 @@ class TestAppriseNotifications(unittest.TestCase):
         self.assertEqual(mock_notify.call_count, 1)
         self.assertEqual(
             mock_notify.call_args_list[0][0][0],
-            "A Great Crested Flycatcher (Myiarchus crinitus) was just detected with a confidence of 91 (first time today)"
+            "A Great Crested Flycatcher (Myiarchus crinitus) was just detected with a confidence of 91 (first time today)",
         )
 
         # Add new species notification.
@@ -117,11 +118,11 @@ class TestAppriseNotifications(unittest.TestCase):
         self.assertEqual(mock_notify.call_count, 2)
         self.assertEqual(
             mock_notify.call_args_list[0][0][0],
-            "A Great Crested Flycatcher (Myiarchus crinitus) was just detected with a confidence of 91 (first time today)"
+            "A Great Crested Flycatcher (Myiarchus crinitus) was just detected with a confidence of 91 (first time today)",
         )
         self.assertEqual(
             mock_notify.call_args_list[1][0][0],
-            "A Great Crested Flycatcher (Myiarchus crinitus) was just detected with a confidence of 91 (only seen 1 times in last 7d)"
+            "A Great Crested Flycatcher (Myiarchus crinitus) was just detected with a confidence of 91 (only seen 1 times in last 7d)",
         )
 
         # Add each species notification.
@@ -132,8 +133,8 @@ class TestAppriseNotifications(unittest.TestCase):
 
         self.assertEqual(mock_notify.call_count, 3)
 
-    @patch('scripts.utils.helpers._load_settings')
-    @patch('scripts.utils.notifications.notify')
+    @patch("scripts.utils.helpers._load_settings")
+    @patch("scripts.utils.notifications.notify")
     def test_notifications_excluded(self, mock_notify, mock_load_settings):
         self.create_test_db()
         self.create_apprise_config()
@@ -141,28 +142,30 @@ class TestAppriseNotifications(unittest.TestCase):
         settings_dict = Settings.with_defaults()
         settings_dict["APPRISE_NOTIFY_EACH_DETECTION"] = "1"
 
-        settings_dict['APPRISE_ONLY_NOTIFY_SPECIES_NAMES'] = 'Quailfinch'
+        settings_dict["APPRISE_ONLY_NOTIFY_SPECIES_NAMES"] = "Quailfinch"
         mock_load_settings.return_value = settings_dict
         sendAppriseNotifications(**self.get_default_params())
         # Not excluded. Confirm notifications.
         self.assertEqual(mock_notify.call_count, 1)
 
         mock_notify.reset_mock()
-        settings_dict['APPRISE_ONLY_NOTIFY_SPECIES_NAMES'] = 'Quailfinch,'
+        settings_dict["APPRISE_ONLY_NOTIFY_SPECIES_NAMES"] = "Quailfinch,"
         mock_load_settings.return_value = settings_dict
         sendAppriseNotifications(**self.get_default_params())
         # Not excluded. Confirm notifications.
         self.assertEqual(mock_notify.call_count, 1)
 
         mock_notify.reset_mock()
-        settings_dict['APPRISE_ONLY_NOTIFY_SPECIES_NAMES'] = 'Quailfinch,Great Crested Flycatcher'
+        settings_dict["APPRISE_ONLY_NOTIFY_SPECIES_NAMES"] = (
+            "Quailfinch,Great Crested Flycatcher"
+        )
         mock_load_settings.return_value = settings_dict
         sendAppriseNotifications(**self.get_default_params())
 
         self.assertEqual(mock_notify.call_count, 0)
 
-    @patch('scripts.utils.helpers._load_settings')
-    @patch('scripts.utils.notifications.notify')
+    @patch("scripts.utils.helpers._load_settings")
+    @patch("scripts.utils.notifications.notify")
     def test_notifications_included(self, mock_notify, mock_load_settings):
         self.create_test_db()
         self.create_apprise_config()
@@ -170,24 +173,26 @@ class TestAppriseNotifications(unittest.TestCase):
         settings_dict = Settings.with_defaults()
         settings_dict["APPRISE_NOTIFY_EACH_DETECTION"] = "1"
 
-        settings_dict['APPRISE_ONLY_NOTIFY_SPECIES_NAMES_2'] = 'Quailfinch'
+        settings_dict["APPRISE_ONLY_NOTIFY_SPECIES_NAMES_2"] = "Quailfinch"
         mock_load_settings.return_value = settings_dict
         sendAppriseNotifications(**self.get_default_params())
         # No wanted species. Confirm no notifications.
         self.assertEqual(mock_notify.call_count, 0)
 
-        settings_dict['APPRISE_ONLY_NOTIFY_SPECIES_NAMES_2'] = 'Quailfinch,'
+        settings_dict["APPRISE_ONLY_NOTIFY_SPECIES_NAMES_2"] = "Quailfinch,"
         mock_load_settings.return_value = settings_dict
         sendAppriseNotifications(**self.get_default_params())
         # No wanted species. Confirm no notifications.
         self.assertEqual(mock_notify.call_count, 0)
 
         mock_notify.reset_mock()
-        settings_dict['APPRISE_ONLY_NOTIFY_SPECIES_NAMES_2'] = 'Quailfinch,Great Crested Flycatcher'
+        settings_dict["APPRISE_ONLY_NOTIFY_SPECIES_NAMES_2"] = (
+            "Quailfinch,Great Crested Flycatcher"
+        )
         mock_load_settings.return_value = settings_dict
         sendAppriseNotifications(**self.get_default_params())
         self.assertEqual(mock_notify.call_count, 1)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

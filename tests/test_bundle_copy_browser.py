@@ -1,7 +1,8 @@
 """Copy commands through the shipped catalog and real browser clipboard."""
-from copy import deepcopy
+
 import json
 import os
+from copy import deepcopy
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -15,11 +16,19 @@ CATALOG = Path(__file__).resolve().parents[1] / "avian/frontend/assets/bundle-ca
 def catalog_page(request):
     catalog = json.loads((CATALOG / "catalog/bundles-v1.json").read_text())
     community = {**catalog, "packs": []}
-    original = next(pack for pack in catalog["packs"] if pack["id"] == "official-western-us-woodblock")
+    original = next(
+        pack
+        for pack in catalog["packs"]
+        if pack["id"] == "official-western-us-woodblock"
+    )
     for region, code in [("Germany", "DE"), ("Iberia", "ES")]:
         pack = deepcopy(original)
-        pack.update(id="community-test-" + region.lower(), review="community", contributor="test",
-                    coverage={"label": region, "group": "Europe", "region_codes": [code]})
+        pack.update(
+            id="community-test-" + region.lower(),
+            review="community",
+            contributor="test",
+            coverage={"label": region, "group": "Europe", "region_codes": [code]},
+        )
         community["packs"].append(pack)
 
     def respond(route):
@@ -34,13 +43,22 @@ def catalog_page(request):
         return route.fulfill(status=404)
 
     with pw.sync_playwright() as playwright:
-        options = {"executable_path": os.environ["FRAME_TEST_CHROMIUM"]} if os.getenv("FRAME_TEST_CHROMIUM") else {}
+        options = (
+            {"executable_path": os.environ["FRAME_TEST_CHROMIUM"]}
+            if os.getenv("FRAME_TEST_CHROMIUM")
+            else {}
+        )
         browser = playwright.chromium.launch(**options)
         try:
-            page = browser.new_page(permissions=["clipboard-read", "clipboard-write"], reduced_motion=request.param)
+            page = browser.new_page(
+                permissions=["clipboard-read", "clipboard-write"],
+                reduced_motion=request.param,
+            )
             page.route("**/*", respond)
             page.goto("https://catalog.test/assets/bundle-catalog/index.html")
-            page.get_by_role("button", name="Japanese Woodblock Official", exact=True).click()
+            page.get_by_role(
+                "button", name="Japanese Woodblock Official", exact=True
+            ).click()
             panel = page.locator("#style-panel-japanese-woodblock")
             pw.expect(panel.locator(".bundle-region-check")).to_have_count(3)
             yield page, panel
@@ -65,8 +83,13 @@ def test_copy_selects_region_and_opens_command(catalog_page, keyboard):
     popup = panel.get_by_role("dialog", name="Install command")
     pw.expect(popup).to_be_visible()
     pw.expect(panel.locator(".bundle-region-menu")).to_be_hidden()
-    pw.expect(popup.locator("code")).to_have_text("sudo avian-bundle use 'community-test-germany'")
-    assert page.evaluate("navigator.clipboard.readText()") == "sudo avian-bundle use 'community-test-germany'"
+    pw.expect(popup.locator("code")).to_have_text(
+        "sudo avian-bundle use 'community-test-germany'"
+    )
+    assert (
+        page.evaluate("navigator.clipboard.readText()")
+        == "sudo avian-bundle use 'community-test-germany'"
+    )
     pw.expect(popup.get_by_role("button")).to_be_focused()
     page.keyboard.press("Escape")
     pw.expect(popup).to_be_hidden()

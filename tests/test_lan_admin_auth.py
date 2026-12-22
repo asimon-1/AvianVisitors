@@ -6,7 +6,6 @@ import subprocess
 import tempfile
 import unittest
 
-
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -29,7 +28,9 @@ class LanAdminAuthStaticTests(unittest.TestCase):
             self.assertIn("avian_require_admin();", source, name)
 
     def test_public_data_apis_are_not_blanket_locked(self):
-        self.assertNotIn("avian_require_admin();", self.read("avian/api/wiki.php"), "wiki.php")
+        self.assertNotIn(
+            "avian_require_admin();", self.read("avian/api/wiki.php"), "wiki.php"
+        )
         for name in ("birdnet-api.php", "recording.php", "spectrogram.php"):
             source = self.read(f"avian/api/{name}")
             self.assertIn("educator_saved_scope_requested($_GET)", source, name)
@@ -112,7 +113,11 @@ class LanAdminAuthStaticTests(unittest.TestCase):
         self.assertIn("restoring:yes", caddy)
         self.assertNotIn("AVIAN_CAPTURE_ICECAST_STATE", caddy)
         self.assertIn("stop_icecast_backend", caddy)
-        closure = caddy[caddy.index("icecast_backend_closed()") : caddy.index("stop_icecast_backend()")]
+        closure = caddy[
+            caddy.index("icecast_backend_closed()") : caddy.index(
+                "stop_icecast_backend()"
+            )
+        ]
         self.assertIn("ControlGroup", closure)
         self.assertIn("icecast_processes_closed", closure)
         self.assertIn("/proc/[0-9]*/comm", caddy)
@@ -131,7 +136,13 @@ class LanAdminAuthStaticTests(unittest.TestCase):
         self.assertLess(container_gate, first_mutation)
         self.assertLess(opt_in_gate, first_mutation)
         result = subprocess.run(
-            ["env", "-u", "AVIAN_LIVE_TRANSITION_TEST", "bash", "tests/smoke_caddy_live_transition.sh"],
+            [
+                "env",
+                "-u",
+                "AVIAN_LIVE_TRANSITION_TEST",
+                "bash",
+                "tests/smoke_caddy_live_transition.sh",
+            ],
             cwd=ROOT,
             text=True,
             stdout=subprocess.PIPE,
@@ -292,7 +303,9 @@ class LanAdminAuthStaticTests(unittest.TestCase):
     def test_protected_mode_suppresses_icecast_restart(self):
         control = self.read("scripts/admin_control.sh")
         status_api = self.read("avian/api/birdnet-status.php")
-        self.assertIn("Icecast restart is unavailable while LAN password protection", control)
+        self.assertIn(
+            "Icecast restart is unavailable while LAN password protection", control
+        )
         self.assertIn("restartable_units_for_state", status_api)
         self.assertIn("$unit !== 'icecast2'", status_api)
 
@@ -300,9 +313,9 @@ class LanAdminAuthStaticTests(unittest.TestCase):
         source = self.read("scripts/update_caddyfile.sh")
         candidate = source.index('sync -f "$temp"')
         rename = source.index('mv -fT "$temp" /etc/caddy/Caddyfile', candidate)
-        active_sync = source.index('sync -f /etc/caddy/Caddyfile', rename)
+        active_sync = source.index("sync -f /etc/caddy/Caddyfile", rename)
         directory_sync = source.index(
-            'sync -f /etc/caddy', active_sync + len('sync -f /etc/caddy/Caddyfile')
+            "sync -f /etc/caddy", active_sync + len("sync -f /etc/caddy/Caddyfile")
         )
         reload = source.index('systemctl "$caddy_action" caddy', directory_sync)
         self.assertLess(candidate, rename)
@@ -315,11 +328,11 @@ class LanAdminAuthStaticTests(unittest.TestCase):
             'mv -fT "$rollback" /etc/caddy/Caddyfile', rollback
         )
         rollback_file_sync = source.index(
-            'sync -f /etc/caddy/Caddyfile', rollback_rename
+            "sync -f /etc/caddy/Caddyfile", rollback_rename
         )
         rollback_dir_sync = source.index(
-            'sync -f /etc/caddy',
-            rollback_file_sync + len('sync -f /etc/caddy/Caddyfile'),
+            "sync -f /etc/caddy",
+            rollback_file_sync + len("sync -f /etc/caddy/Caddyfile"),
         )
         self.assertLess(rollback, rollback_rename)
         self.assertLess(rollback_rename, rollback_file_sync)
@@ -339,11 +352,14 @@ class LanAdminAuthStaticTests(unittest.TestCase):
         self.assertIn("hash_equals($cached_proof, $proof)", common)
         self.assertIn("AVIAN_LEGACY_AUTH", common)
         self.assertEqual(caddy.count("env AVIAN_LEGACY_AUTH 1"), 2)
-        self.assertEqual(caddy.count("env AVIAN_LEGACY_AUTH_EPOCH $AVIAN_AUTH_EPOCH"), 2)
+        self.assertEqual(
+            caddy.count("env AVIAN_LEGACY_AUTH_EPOCH $AVIAN_AUTH_EPOCH"), 2
+        )
         password_branch = caddy.index('elif [ -n "$hashword" ]')
         direct_branch = caddy.index("else\n  legacy_handles=", password_branch)
         for marker in [
-            index for index in range(len(caddy))
+            index
+            for index in range(len(caddy))
             if caddy.startswith("env AVIAN_LEGACY_AUTH 1", index)
         ]:
             self.assertGreater(marker, password_branch)
@@ -374,7 +390,7 @@ class LanAdminAuthStaticTests(unittest.TestCase):
     def test_frontend_starts_neutral_and_has_current_cache_keys(self):
         source = self.read("avian/frontend/index.html")
         self.assertIn("<body>", source)
-        self.assertNotIn("<body class=\"av-local\"", source)
+        self.assertNotIn('<body class="av-local"', source)
         self.assertRegex(source, r'href="[.]?/styles[.]css[?]v=r[0-9]+"')
         self.assertRegex(source, r'src="[.]?/apt[.]js[?]v=r[0-9]+"')
         self.assertIn('id="lockHint" role="status"', source)
@@ -400,11 +416,13 @@ class LanAdminAuthStaticTests(unittest.TestCase):
             state = pathlib.Path(temporary) / "admin-auth.state"
             state.write_text("v1\t0\t1\t-\n", encoding="utf-8")
             environment = os.environ.copy()
-            environment.update({
-                "AV_ADMIN_STATE_FILE": str(state),
-                "AV_ADMIN_STATE_TEST_METADATA": "1",
-                "AV_REQUIRE_AUTH": "0",
-            })
+            environment.update(
+                {
+                    "AV_ADMIN_STATE_FILE": str(state),
+                    "AV_ADMIN_STATE_TEST_METADATA": "1",
+                    "AV_REQUIRE_AUTH": "0",
+                }
+            )
             menu_path = json.dumps(str(ROOT / "avian/api/menu.php"))
             code = (
                 "$_SERVER = ["
@@ -446,7 +464,9 @@ class LanAdminAuthStaticTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertRegex(result.stdout, r"admin frontend auth tests passed [(][0-9]+ checks[)]")
+        self.assertRegex(
+            result.stdout, r"admin frontend auth tests passed [(][0-9]+ checks[)]"
+        )
 
     @unittest.skipUnless(shutil.which("bash"), "Bash is unavailable")
     def test_auth_shell_files_parse(self):
@@ -484,7 +504,9 @@ class LanAdminAuthStaticTests(unittest.TestCase):
     def test_stale_passive_session_does_not_expire_fresh_cookie(self):
         source = self.read("avian/api/admin-auth.php")
         self.assertIn("bool $expireInvalidCookie = false", source)
-        self.assertIn("avian_destroy_admin_session($server, $expireInvalidCookie)", source)
+        self.assertIn(
+            "avian_destroy_admin_session($server, $expireInvalidCookie)", source
+        )
         self.assertIn("false, true, false, false", source)
 
     def test_http_restart_excludes_caddy_and_php_fpm(self):

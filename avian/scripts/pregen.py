@@ -53,7 +53,9 @@ Usage:
 Set GEMINI_API_KEY in the environment (preferred) or pass --gemini-key.
 Set GEMINI_IMAGE_MODEL to override the default Gemini image model.
 """
+
 from __future__ import annotations
+
 import argparse
 import base64
 import json
@@ -71,8 +73,7 @@ import build_masks
 # Compare replacement artwork before changing the default for all stations.
 DEFAULT_IMAGE_MODEL = "gemini-2.5-flash-image"
 GEMINI_GENERATE_URL = (
-    "https://generativelanguage.googleapis.com/v1beta/models/"
-    "{}:generateContent"
+    "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
 )
 POSES = {1: "perched", 2: "in flight with wings spread"}
 
@@ -80,15 +81,26 @@ POSES = {1: "perched", 2: "in flight with wings spread"}
 # attach a Blue Jay anti-reference. Add to this set if you find another
 # blue-songbird genus that needs the contrastive nudge.
 JAY_GENERA = {
-    "Cyanocitta", "Aphelocoma", "Cyanolyca", "Calocitta", "Cyanopica",
-    "Garrulus", "Cyanocorax", "Gymnorhinus",
+    "Cyanocitta",
+    "Aphelocoma",
+    "Cyanolyca",
+    "Calocitta",
+    "Cyanopica",
+    "Garrulus",
+    "Cyanocorax",
+    "Gymnorhinus",
 }
 
 # Genera where Gemini's prior collapses to Barn Swallow (rufous throat,
 # deeply forked tail) unless we attach a Barn Swallow anti-reference.
 # Hirundo rustica is itself the Barn Swallow so it's excluded.
 SWALLOW_GENERA = {
-    "Tachycineta", "Riparia", "Progne", "Petrochelidon", "Stelgidopteryx", "Chaetura"
+    "Tachycineta",
+    "Riparia",
+    "Progne",
+    "Petrochelidon",
+    "Stelgidopteryx",
+    "Chaetura",
 }
 
 # Genera where Gemini's prior collapses to American Robin (gray back,
@@ -108,15 +120,15 @@ ROBIN_GENERA = set()  # placeholder for future use
 # technique (flat washes, confident outlines, tonal ground) is borrowed.
 STYLE_REFS = {
     "small_songbird_perched": "01-sparrows-on-bamboo-Koson.jpg",
-    "dark_bird_perched":      "02-cawing-crow-Koson.jpg",
-    "vivid_perched":          "03-jays-on-berry-tree-Koson.jpg",
-    "vibrant_perched":        "04-kingfisher-Koson.jpg",
-    "owl":                    "05-owl-on-ginkgo-Koson.jpg",
-    "large_flight":           "06-goose-flying-in-moonlight-Koson.jpg",
-    "small_flight":           "07-swallows-in-flight-Koson.jpg",
-    "wader":                  "08-crane-in-small-water-Koson.jpg",
-    "pale_perched":           "09-cockatoo-Yoshida.jpg",
-    "waterfowl_perched":      "10-mandarin-ducks-Yoshida.jpg",
+    "dark_bird_perched": "02-cawing-crow-Koson.jpg",
+    "vivid_perched": "03-jays-on-berry-tree-Koson.jpg",
+    "vibrant_perched": "04-kingfisher-Koson.jpg",
+    "owl": "05-owl-on-ginkgo-Koson.jpg",
+    "large_flight": "06-goose-flying-in-moonlight-Koson.jpg",
+    "small_flight": "07-swallows-in-flight-Koson.jpg",
+    "wader": "08-crane-in-small-water-Koson.jpg",
+    "pale_perched": "09-cockatoo-Yoshida.jpg",
+    "waterfowl_perched": "10-mandarin-ducks-Yoshida.jpg",
 }
 
 # Genus → perched style category. The first match wins. Fallback is
@@ -124,51 +136,129 @@ STYLE_REFS = {
 # genus - covers passer/melospiza/spizella/junco/etc.
 GENUS_STYLE_PERCHED = {
     # Owls
-    "Tyto":"owl","Bubo":"owl","Asio":"owl","Megascops":"owl","Athene":"owl",
-    "Strix":"owl","Glaucidium":"owl","Aegolius":"owl",
+    "Tyto": "owl",
+    "Bubo": "owl",
+    "Asio": "owl",
+    "Megascops": "owl",
+    "Athene": "owl",
+    "Strix": "owl",
+    "Glaucidium": "owl",
+    "Aegolius": "owl",
     # Hummingbirds + jays + colorful crested (vibrant color anchor)
-    "Calypte":"vibrant_perched","Archilochus":"vibrant_perched",
-    "Selasphorus":"vibrant_perched","Calothorax":"vibrant_perched",
-    "Cyanocitta":"vibrant_perched","Aphelocoma":"vibrant_perched",
-    "Pica":"vibrant_perched","Nucifraga":"vibrant_perched",
-    "Perisoreus":"vibrant_perched",
+    "Calypte": "vibrant_perched",
+    "Archilochus": "vibrant_perched",
+    "Selasphorus": "vibrant_perched",
+    "Calothorax": "vibrant_perched",
+    "Cyanocitta": "vibrant_perched",
+    "Aphelocoma": "vibrant_perched",
+    "Pica": "vibrant_perched",
+    "Nucifraga": "vibrant_perched",
+    "Perisoreus": "vibrant_perched",
     # Waxwings + orioles + tanagers (vivid perching with berry-tree composition feel)
-    "Bombycilla":"vivid_perched","Icterus":"vivid_perched",
-    "Piranga":"vivid_perched","Pheucticus":"vivid_perched",
-    "Passerina":"vivid_perched","Cardellina":"vivid_perched",
-    "Setophaga":"vivid_perched","Icteria":"vivid_perched",
+    "Bombycilla": "vivid_perched",
+    "Icterus": "vivid_perched",
+    "Piranga": "vivid_perched",
+    "Pheucticus": "vivid_perched",
+    "Passerina": "vivid_perched",
+    "Cardellina": "vivid_perched",
+    "Setophaga": "vivid_perched",
+    "Icteria": "vivid_perched",
     # Corvids + vultures (dark perching)
-    "Corvus":"dark_bird_perched","Coragyps":"dark_bird_perched",
-    "Cathartes":"dark_bird_perched","Gymnogyps":"dark_bird_perched",
+    "Corvus": "dark_bird_perched",
+    "Coragyps": "dark_bird_perched",
+    "Cathartes": "dark_bird_perched",
+    "Gymnogyps": "dark_bird_perched",
     # Waterfowl perched (mandarin-ducks anchor)
-    "Anas":"waterfowl_perched","Aix":"waterfowl_perched","Mareca":"waterfowl_perched",
-    "Spatula":"waterfowl_perched","Branta":"waterfowl_perched","Anser":"waterfowl_perched",
-    "Cygnus":"waterfowl_perched","Aythya":"waterfowl_perched",
-    "Bucephala":"waterfowl_perched","Lophodytes":"waterfowl_perched",
-    "Mergus":"waterfowl_perched","Oxyura":"waterfowl_perched",
-    "Podiceps":"waterfowl_perched","Podilymbus":"waterfowl_perched",
-    "Aechmophorus":"waterfowl_perched","Gavia":"waterfowl_perched",
-    "Pelecanus":"waterfowl_perched","Phalacrocorax":"waterfowl_perched",
-    "Urile":"waterfowl_perched",
+    "Anas": "waterfowl_perched",
+    "Aix": "waterfowl_perched",
+    "Mareca": "waterfowl_perched",
+    "Spatula": "waterfowl_perched",
+    "Branta": "waterfowl_perched",
+    "Anser": "waterfowl_perched",
+    "Cygnus": "waterfowl_perched",
+    "Aythya": "waterfowl_perched",
+    "Bucephala": "waterfowl_perched",
+    "Lophodytes": "waterfowl_perched",
+    "Mergus": "waterfowl_perched",
+    "Oxyura": "waterfowl_perched",
+    "Podiceps": "waterfowl_perched",
+    "Podilymbus": "waterfowl_perched",
+    "Aechmophorus": "waterfowl_perched",
+    "Gavia": "waterfowl_perched",
+    "Pelecanus": "waterfowl_perched",
+    "Phalacrocorax": "waterfowl_perched",
+    "Urile": "waterfowl_perched",
     # Waders + herons (crane-in-reeds anchor)
-    "Ardea":"wader","Egretta":"wader","Bubulcus":"wader","Butorides":"wader",
-    "Nycticorax":"wader","Plegadis":"wader","Limosa":"wader","Numenius":"wader",
-    "Himantopus":"wader","Recurvirostra":"wader","Charadrius":"wader",
-    "Actitis":"wader","Calidris":"wader","Tringa":"wader",
+    "Ardea": "wader",
+    "Egretta": "wader",
+    "Bubulcus": "wader",
+    "Butorides": "wader",
+    "Nycticorax": "wader",
+    "Plegadis": "wader",
+    "Limosa": "wader",
+    "Numenius": "wader",
+    "Himantopus": "wader",
+    "Recurvirostra": "wader",
+    "Charadrius": "wader",
+    "Actitis": "wader",
+    "Calidris": "wader",
+    "Tringa": "wader",
     # Pale-bodied (gulls, terns, skimmer - cockatoo anchor)
-    "Larus":"pale_perched","Leucophaeus":"pale_perched","Sterna":"pale_perched",
-    "Thalasseus":"pale_perched","Hydroprogne":"pale_perched","Rynchops":"pale_perched",
+    "Larus": "pale_perched",
+    "Leucophaeus": "pale_perched",
+    "Sterna": "pale_perched",
+    "Thalasseus": "pale_perched",
+    "Hydroprogne": "pale_perched",
+    "Rynchops": "pale_perched",
 }
 
 # Genera that should use large_flight (instead of small_flight) for pose 2.
 LARGE_FLIGHT_GENERA = {
-    "Tyto","Bubo","Asio","Megascops","Athene","Strix","Glaucidium","Aegolius",
-    "Anas","Aix","Mareca","Spatula","Branta","Anser","Cygnus","Aythya",
-    "Bucephala","Lophodytes","Mergus","Oxyura","Pelecanus","Phalacrocorax",
-    "Urile","Ardea","Egretta","Bubulcus","Butorides","Nycticorax","Plegadis",
-    "Limosa","Numenius","Himantopus","Recurvirostra",
-    "Buteo","Accipiter","Aquila","Circus","Falco","Cathartes","Coragyps",
-    "Haliaeetus","Pandion","Elanus","Gymnogyps","Corvus",
+    "Tyto",
+    "Bubo",
+    "Asio",
+    "Megascops",
+    "Athene",
+    "Strix",
+    "Glaucidium",
+    "Aegolius",
+    "Anas",
+    "Aix",
+    "Mareca",
+    "Spatula",
+    "Branta",
+    "Anser",
+    "Cygnus",
+    "Aythya",
+    "Bucephala",
+    "Lophodytes",
+    "Mergus",
+    "Oxyura",
+    "Pelecanus",
+    "Phalacrocorax",
+    "Urile",
+    "Ardea",
+    "Egretta",
+    "Bubulcus",
+    "Butorides",
+    "Nycticorax",
+    "Plegadis",
+    "Limosa",
+    "Numenius",
+    "Himantopus",
+    "Recurvirostra",
+    "Buteo",
+    "Accipiter",
+    "Aquila",
+    "Circus",
+    "Falco",
+    "Cathartes",
+    "Coragyps",
+    "Haliaeetus",
+    "Pandion",
+    "Elanus",
+    "Gymnogyps",
+    "Corvus",
 }
 
 
@@ -177,9 +267,13 @@ def select_style_ref(sci: str, pose: int) -> str:
     genus = sci.split()[0]
     # Custom overrides for hard species
     if sci == "Aeronautes saxatalis":
-        return STYLE_REFS["vibrant_perched"]  # Koson kingfisher (vertical aerial-feeder posture, no swallow bias)
+        return STYLE_REFS[
+            "vibrant_perched"
+        ]  # Koson kingfisher (vertical aerial-feeder posture, no swallow bias)
     if pose == 2:
-        return STYLE_REFS["large_flight" if genus in LARGE_FLIGHT_GENERA else "small_flight"]
+        return STYLE_REFS[
+            "large_flight" if genus in LARGE_FLIGHT_GENERA else "small_flight"
+        ]
     return STYLE_REFS[GENUS_STYLE_PERCHED.get(genus, "small_songbird_perched")]
 
 
@@ -292,9 +386,8 @@ def fetch_wikipedia_thumb(sci: str, com: str) -> tuple[bytes, str] | None:
     """
     titles = [sci.replace(" ", "_"), com.replace(" ", "_"), com.split()[0]]
     for title in titles:
-        url = (
-            "https://en.wikipedia.org/api/rest_v1/page/summary/"
-            + urllib.parse.quote(title)
+        url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(
+            title
         )
         try:
             req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -366,8 +459,9 @@ def load_species_notes(notes_path: Path) -> dict[str, str]:
     if not notes_path.exists():
         return {}
     raw = json.loads(notes_path.read_text())
-    return {k: v for k, v in raw.items()
-            if not k.startswith("_") and isinstance(v, str)}
+    return {
+        k: v for k, v in raw.items() if not k.startswith("_") and isinstance(v, str)
+    }
 
 
 def load_anti_ref(refs_dir: Path, key: str = "bluejay") -> Path | None:
@@ -378,6 +472,7 @@ def load_anti_ref(refs_dir: Path, key: str = "bluejay") -> Path | None:
 
 
 # ---- Gemini call ----
+
 
 def image_model() -> str:
     """Read the shared image model without accepting a URL or resource path."""
@@ -430,11 +525,12 @@ def gen_one(
                   block.
     """
     url = GEMINI_GENERATE_URL.format(image_model())
-    body = (prompt
-            .replace("{sci_name}", sci)
-            .replace("{com_name}", com)
-            .replace("{pose}", POSES[pose])
-            .replace("{anti_ref_line}", _anti_ref_line(anti_ref_key)))
+    body = (
+        prompt.replace("{sci_name}", sci)
+        .replace("{com_name}", com)
+        .replace("{pose}", POSES[pose])
+        .replace("{anti_ref_line}", _anti_ref_line(anti_ref_key))
+    )
     if species_note:
         body = body + "\n\nSpecies-specific note: " + species_note
 
@@ -446,8 +542,10 @@ def gen_one(
         # at 384px the model still reads species/markings/colors but
         # has less photographic detail to mimic.
         try:
-            from PIL import Image
             from io import BytesIO
+
+            from PIL import Image
+
             img = Image.open(positive_ref).convert("RGB")
             w, h = img.size
             if max(w, h) > 384:
@@ -461,30 +559,47 @@ def gen_one(
             ref_bytes = positive_ref.read_bytes()
             ref_mime = _mime_for(positive_ref)
         parts.append({"text": "IMAGE 1 (positive, target species):"})
-        parts.append({"inline_data": {
-            "mime_type": ref_mime,
-            "data": base64.b64encode(ref_bytes).decode(),
-        }})
+        parts.append(
+            {
+                "inline_data": {
+                    "mime_type": ref_mime,
+                    "data": base64.b64encode(ref_bytes).decode(),
+                }
+            }
+        )
     if anti_ref:
         anti_name = (ANTI_REFS.get(anti_ref_key or "") or {}).get(
             "common_name", "lookalike species"
         )
         parts.append({"text": f"IMAGE 2 (negative, {anti_name}, do NOT copy):"})
-        parts.append({"inline_data": {
-            "mime_type": _mime_for(anti_ref),
-            "data": base64.b64encode(anti_ref.read_bytes()).decode(),
-        }})
+        parts.append(
+            {
+                "inline_data": {
+                    "mime_type": _mime_for(anti_ref),
+                    "data": base64.b64encode(anti_ref.read_bytes()).decode(),
+                }
+            }
+        )
     if style_ref:
-        parts.append({"text": (
-            "IMAGE 3 (positive STYLE reference - Edo-period kachō-e woodblock "
-            "print). The species in IMAGE 3 is irrelevant; only its painting "
-            "technique is borrowed (flat washes, confident outlines, tonal "
-            "mineral-pigment ground). DO NOT copy any branches, leaves, water, "
-            "moon, or scenery from IMAGE 3.")})
-        parts.append({"inline_data": {
-            "mime_type": _mime_for(style_ref),
-            "data": base64.b64encode(style_ref.read_bytes()).decode(),
-        }})
+        parts.append(
+            {
+                "text": (
+                    "IMAGE 3 (positive STYLE reference - Edo-period kachō-e woodblock "
+                    "print). The species in IMAGE 3 is irrelevant; only its painting "
+                    "technique is borrowed (flat washes, confident outlines, tonal "
+                    "mineral-pigment ground). DO NOT copy any branches, leaves, water, "
+                    "moon, or scenery from IMAGE 3."
+                )
+            }
+        )
+        parts.append(
+            {
+                "inline_data": {
+                    "mime_type": _mime_for(style_ref),
+                    "data": base64.b64encode(style_ref.read_bytes()).decode(),
+                }
+            }
+        )
 
     payload = {
         "contents": [{"parts": parts}],
@@ -521,7 +636,9 @@ def gen_one(
                 continue
             e.close()
             hint = "; check GEMINI_IMAGE_MODEL and model access" if code == 404 else ""
-            raise RuntimeError(f"Gemini image request failed (HTTP {code}){hint}") from None
+            raise RuntimeError(
+                f"Gemini image request failed (HTTP {code}){hint}"
+            ) from None
         except (TimeoutError, urllib.error.URLError) as e:
             if isinstance(e, TimeoutError) or isinstance(e.reason, TimeoutError):
                 # The timed-out request may have already incurred a charge.
@@ -563,44 +680,90 @@ def main() -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     src = ap.add_mutually_exclusive_group(required=True)
-    src.add_argument("--labels", type=Path, help="Path to BirdNET-Pi labels.txt (or any file of Sci|Com lines)")
-    src.add_argument("--species", action="append", default=[],
-                     help="Manual 'Sci|Com' (repeatable)")
-    src.add_argument("--stdin", action="store_true", help="Read Sci|Com lines from stdin")
-    ap.add_argument("--ebird-region", help="eBird region code (e.g. US-CA, US-CA-085) to filter labels")
+    src.add_argument(
+        "--labels",
+        type=Path,
+        help="Path to BirdNET-Pi labels.txt (or any file of Sci|Com lines)",
+    )
+    src.add_argument(
+        "--species", action="append", default=[], help="Manual 'Sci|Com' (repeatable)"
+    )
+    src.add_argument(
+        "--stdin", action="store_true", help="Read Sci|Com lines from stdin"
+    )
+    ap.add_argument(
+        "--ebird-region",
+        help="eBird region code (e.g. US-CA, US-CA-085) to filter labels",
+    )
     ap.add_argument("--ebird-key", help="eBird API key (or EBIRD_API_KEY env)")
     ap.add_argument("--gemini-key", help="Gemini API key (or GEMINI_API_KEY env)")
-    ap.add_argument("--out", type=Path,
-                    default=Path(__file__).resolve().parents[1] / "assets" / "illustrations",
-                    help="Output directory (default: avian/assets/illustrations/)")
-    ap.add_argument("--refs", type=Path,
-                    default=Path(__file__).resolve().parents[1] / "assets" / "references",
-                    help="Reference photo cache directory (default: avian/assets/references/)")
-    ap.add_argument("--styles", type=Path,
-                    default=Path(__file__).resolve().parents[1] / "assets" / "references" / "styles",
-                    help="Style reference directory (default: avian/assets/references/styles/)")
-    ap.add_argument("--prompt", type=Path,
-                    default=Path(__file__).resolve().parent / "prompt.template.md",
-                    help="Prompt template path")
-    ap.add_argument("--notes", type=Path,
-                    default=Path(__file__).resolve().parent / "species-notes.json",
-                    help="Per-species prompt addenda for difficult cases (e.g. similar-species drift)")
-    ap.add_argument("--poses", nargs="+", type=int, default=[1, 2],
-                    choices=list(POSES.keys()),
-                    help="Which poses to render. 1=perched, 2=flight. Default: both.")
-    ap.add_argument("--force", action="store_true", help="Re-render even if file exists")
-    ap.add_argument("--no-refs", action="store_true",
-                    help="Skip the Wikipedia reference fetch (faster, lower-quality output)")
-    ap.add_argument("--sleep", type=float, default=6.0,
-                    help="Seconds between API calls (default 6, for rate-limit headroom)")
-    ap.add_argument("--limit", type=int, default=0, help="Cap species count for testing")
+    ap.add_argument(
+        "--out",
+        type=Path,
+        default=Path(__file__).resolve().parents[1] / "assets" / "illustrations",
+        help="Output directory (default: avian/assets/illustrations/)",
+    )
+    ap.add_argument(
+        "--refs",
+        type=Path,
+        default=Path(__file__).resolve().parents[1] / "assets" / "references",
+        help="Reference photo cache directory (default: avian/assets/references/)",
+    )
+    ap.add_argument(
+        "--styles",
+        type=Path,
+        default=Path(__file__).resolve().parents[1]
+        / "assets"
+        / "references"
+        / "styles",
+        help="Style reference directory (default: avian/assets/references/styles/)",
+    )
+    ap.add_argument(
+        "--prompt",
+        type=Path,
+        default=Path(__file__).resolve().parent / "prompt.template.md",
+        help="Prompt template path",
+    )
+    ap.add_argument(
+        "--notes",
+        type=Path,
+        default=Path(__file__).resolve().parent / "species-notes.json",
+        help="Per-species prompt addenda for difficult cases (e.g. similar-species drift)",
+    )
+    ap.add_argument(
+        "--poses",
+        nargs="+",
+        type=int,
+        default=[1, 2],
+        choices=list(POSES.keys()),
+        help="Which poses to render. 1=perched, 2=flight. Default: both.",
+    )
+    ap.add_argument(
+        "--force", action="store_true", help="Re-render even if file exists"
+    )
+    ap.add_argument(
+        "--no-refs",
+        action="store_true",
+        help="Skip the Wikipedia reference fetch (faster, lower-quality output)",
+    )
+    ap.add_argument(
+        "--sleep",
+        type=float,
+        default=6.0,
+        help="Seconds between API calls (default 6, for rate-limit headroom)",
+    )
+    ap.add_argument(
+        "--limit", type=int, default=0, help="Cap species count for testing"
+    )
     args = ap.parse_args()
 
     try:
         from image_files import open_source_image, save_png_atomic
     except ImportError:
-        print("error: Pillow is required to validate illustrations (pip install -r requirements.txt)",
-              file=sys.stderr)
+        print(
+            "error: Pillow is required to validate illustrations (pip install -r requirements.txt)",
+            file=sys.stderr,
+        )
         return 2
 
     gemini_key = args.gemini_key or os.environ.get("GEMINI_API_KEY", "")
@@ -629,13 +792,18 @@ def main() -> int:
     if args.ebird_region:
         ek = args.ebird_key or os.environ.get("EBIRD_API_KEY", "")
         if not ek:
-            print("error: --ebird-region requires --ebird-key or EBIRD_API_KEY", file=sys.stderr)
+            print(
+                "error: --ebird-region requires --ebird-key or EBIRD_API_KEY",
+                file=sys.stderr,
+            )
             return 2
-        print(f"[ebird] filtering {len(species)} species against {args.ebird_region}...")
+        print(
+            f"[ebird] filtering {len(species)} species against {args.ebird_region}..."
+        )
         species = ebird_filter(species, args.ebird_region, ek)
 
     if args.limit:
-        species = species[:args.limit]
+        species = species[: args.limit]
 
     prompt = load_prompt(args.prompt)
     args.out.mkdir(parents=True, exist_ok=True)
@@ -662,7 +830,10 @@ def main() -> int:
         if not args.no_refs:
             pos_ref = ensure_reference(args.refs, slug, sci, com)
             if not pos_ref:
-                print(f"  [warn] no Wikipedia photo for {sci} - proceeding without positive ref", file=sys.stderr)
+                print(
+                    f"  [warn] no Wikipedia photo for {sci} - proceeding without positive ref",
+                    file=sys.stderr,
+                )
         anti_key = select_anti_ref_key(sci)
         anti = anti_paths.get(anti_key) if anti_key else None
         # Pair the key with the path so gen_one captions IMAGE 2 with the
@@ -681,11 +852,18 @@ def main() -> int:
                 style_ref_path = args.styles / select_style_ref(sci, pose)
                 if not style_ref_path.exists():
                     style_ref_path = None
-                data = gen_one(gemini_key, prompt, sci, com, pose,
-                               positive_ref=pos_ref, anti_ref=anti,
-                               anti_ref_key=anti_key_for_call,
-                               species_note=notes.get(sci),
-                               style_ref=style_ref_path)
+                data = gen_one(
+                    gemini_key,
+                    prompt,
+                    sci,
+                    com,
+                    pose,
+                    positive_ref=pos_ref,
+                    anti_ref=anti,
+                    anti_ref_key=anti_key_for_call,
+                    species_note=notes.get(sci),
+                    style_ref=style_ref_path,
+                )
                 with open_source_image(data) as image:
                     image.load()
                     with build_masks.included_art_write_transaction(
@@ -697,8 +875,16 @@ def main() -> int:
                 refs_tag = "+ref" if pos_ref else ""
                 anti_tag = "+anti" if anti else ""
                 note_tag = "+note" if notes.get(sci) else ""
-                print(f"  [ok]   {fname} ({len(data)//1024} KB){refs_tag}{anti_tag}{note_tag}")
-            except (urllib.error.HTTPError, urllib.error.URLError, RuntimeError, OSError, ValueError) as e:
+                print(
+                    f"  [ok]   {fname} ({len(data) // 1024} KB){refs_tag}{anti_tag}{note_tag}"
+                )
+            except (
+                urllib.error.HTTPError,
+                urllib.error.URLError,
+                RuntimeError,
+                OSError,
+                ValueError,
+            ) as e:
                 failed += 1
                 first_fail = first_fail or fname
                 print(f"  [fail] {fname}: {e}", file=sys.stderr)
@@ -708,7 +894,10 @@ def main() -> int:
 
     print(f"\ngenerated {done} · skipped {skipped_existing} · failed {failed}")
     if first_fail:
-        print(f"first failure: {first_fail} (re-run without --force to retry only the misses)", file=sys.stderr)
+        print(
+            f"first failure: {first_fail} (re-run without --force to retry only the misses)",
+            file=sys.stderr,
+        )
     return 0 if failed == 0 else 1
 
 

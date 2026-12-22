@@ -7,16 +7,15 @@ from datetime import datetime
 from time import sleep
 
 import matplotlib
-matplotlib.use('Agg')
-import matplotlib.font_manager as font_manager
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from matplotlib import rcParams
+from matplotlib import font_manager, rcParams
 from matplotlib.colors import LogNorm
-
-from utils.helpers import DB_PATH, FONT_DIR, get_settings, get_font
+from utils.helpers import DB_PATH, FONT_DIR, get_font, get_settings
 
 
 def get_data(now=None):
@@ -24,16 +23,18 @@ def get_data(now=None):
     conn = sqlite3.connect(uri, uri=True)
     if now is None:
         now = datetime.now()
-    df = pd.read_sql_query(f"SELECT * from detections WHERE Date = DATE('{now.strftime('%Y-%m-%d')}')",
-                           conn)
+    df = pd.read_sql_query(
+        f"SELECT * from detections WHERE Date = DATE('{now.strftime('%Y-%m-%d')}')",
+        conn,
+    )
     conn.close()
 
     # Convert Date and Time Fields to Panda's format
-    df['Date'] = pd.to_datetime(df['Date'])
-    df['Time'] = pd.to_datetime(df['Time'], unit='ns')
+    df["Date"] = pd.to_datetime(df["Date"])
+    df["Time"] = pd.to_datetime(df["Time"], unit="ns")
 
     # Add round hours to dataframe
-    df['Hour of Day'] = [r.hour for r in df.Time]
+    df["Hour of Day"] = [r.hour for r in df.Time]
 
     return df, now
 
@@ -48,23 +49,23 @@ def show_values_on_bars(ax, label):
         # Species confidence
         # value = '{:.0%}'.format(label.iloc[i])
         # Species Count Total
-        value = '{:n}'.format(p.get_width())
-        bbox = {'facecolor': 'lightgrey', 'edgecolor': 'none', 'pad': 1.0}
-        if conf['COLOR_SCHEME'] == "dark":
-            color = 'black'
+        value = f"{p.get_width():n}"
+        bbox = {"facecolor": "lightgrey", "edgecolor": "none", "pad": 1.0}
+        if conf["COLOR_SCHEME"] == "dark":
+            color = "black"
         else:
-            color = 'darkgreen'
+            color = "darkgreen"
 
-        ax.text(x, y, value, bbox=bbox, ha='center', va='center', size=9, color=color)
+        ax.text(x, y, value, bbox=bbox, ha="center", va="center", size=9, color=color)
 
 
 def wrap_width(txt):
     # try to estimate wrap width
     w = 16
     for c in txt:
-        if c in ['M', 'm', 'W', 'w']:
+        if c in ["M", "m", "W", "w"]:
             w -= 0.33
-        if c in ['I', 'i', 'j', 'l']:
+        if c in ["I", "i", "j", "l"]:
             w += 0.33
     return round(w)
 
@@ -73,31 +74,39 @@ def create_plot(df_plt_today, now, is_top=None):
     if is_top is not None:
         readings = 10
         if is_top:
-            plt_selection_today = (df_plt_today['Sci_Name'].value_counts()[:readings])
+            plt_selection_today = df_plt_today["Sci_Name"].value_counts()[:readings]
         else:
-            plt_selection_today = (df_plt_today['Sci_Name'].value_counts()[-readings:])
+            plt_selection_today = df_plt_today["Sci_Name"].value_counts()[-readings:]
     else:
-        plt_selection_today = df_plt_today['Sci_Name'].value_counts()
-        readings = len(df_plt_today['Sci_Name'].value_counts())
+        plt_selection_today = df_plt_today["Sci_Name"].value_counts()
+        readings = len(df_plt_today["Sci_Name"].value_counts())
 
-    df_plt_selection_today = df_plt_today[df_plt_today.Sci_Name.isin(plt_selection_today.index)]
+    df_plt_selection_today = df_plt_today[
+        df_plt_today.Sci_Name.isin(plt_selection_today.index)
+    ]
 
     conf = get_settings()
 
     # Set up plot axes and titles
     height = max(readings / 3, 0) + 1.06
-    if conf['COLOR_SCHEME'] == "dark":
-        facecolor = 'darkgrey'
+    if conf["COLOR_SCHEME"] == "dark":
+        facecolor = "darkgrey"
     else:
-        facecolor = '#77C487'
+        facecolor = "#77C487"
 
-    f, axs = plt.subplots(1, 2, figsize=(10, height), gridspec_kw=dict(width_ratios=[3, 6]), facecolor=facecolor)
+    f, axs = plt.subplots(
+        1,
+        2,
+        figsize=(10, height),
+        gridspec_kw=dict(width_ratios=[3, 6]),
+        facecolor=facecolor,
+    )
 
     # generate y-axis order for all figures based on frequency
-    freq_order = df_plt_selection_today['Sci_Name'].value_counts().index
+    freq_order = df_plt_selection_today["Sci_Name"].value_counts().index
 
     # make color for max confidence --> this groups by name and calculates max conf
-    confmax = df_plt_selection_today.groupby('Sci_Name')['Confidence'].max()
+    confmax = df_plt_selection_today.groupby("Sci_Name")["Confidence"].max()
     # reorder confmax to detection frequency order
     confmax = confmax.reindex(freq_order)
 
@@ -105,7 +114,7 @@ def create_plot(df_plt_today, now, is_top=None):
     norm = plt.Normalize(confmax.values.min(), confmax.values.max())
     if is_top or is_top is None:
         # Set Palette for graphics
-        if conf['COLOR_SCHEME'] == "dark":
+        if conf["COLOR_SCHEME"] == "dark":
             pal = "Greys"
             colors = plt.cm.Greys(norm(confmax)).tolist()
         else:
@@ -114,7 +123,7 @@ def create_plot(df_plt_today, now, is_top=None):
         if is_top:
             plot_type = "Top"
         else:
-            plot_type = 'All'
+            plot_type = "All"
         name = "Combo"
     else:
         # Set Palette for graphics
@@ -124,16 +133,33 @@ def create_plot(df_plt_today, now, is_top=None):
         name = "Combo2"
 
     # Generate frequency plot
-    plot = sns.countplot(y='Sci_Name', hue='Sci_Name', legend=False, data=df_plt_selection_today,
-                         palette=dict(zip(confmax.index, colors)), order=freq_order, ax=axs[0], edgecolor='lightgrey')
+    plot = sns.countplot(
+        y="Sci_Name",
+        hue="Sci_Name",
+        legend=False,
+        data=df_plt_selection_today,
+        palette=dict(zip(confmax.index, colors)),
+        order=freq_order,
+        ax=axs[0],
+        edgecolor="lightgrey",
+    )
 
     # Prints Max Confidence on bars
     show_values_on_bars(axs[0], confmax)
 
     # Try plot grid lines between bars - problem at the moment plots grid lines on bars - want between bars
-    names_key = df_plt_today.sort_values('Time', ascending=False).groupby('Sci_Name').first()['Com_Name']
-    common_names = [names_key[tick_label.get_text()] for tick_label in plot.get_yticklabels()]
-    yticklabels = ['\n'.join(textwrap.wrap(ticklabel, wrap_width(ticklabel))) for ticklabel in common_names]
+    names_key = (
+        df_plt_today.sort_values("Time", ascending=False)
+        .groupby("Sci_Name")
+        .first()["Com_Name"]
+    )
+    common_names = [
+        names_key[tick_label.get_text()] for tick_label in plot.get_yticklabels()
+    ]
+    yticklabels = [
+        "\n".join(textwrap.wrap(ticklabel, wrap_width(ticklabel)))
+        for ticklabel in common_names
+    ]
     # Next two lines avoid a UserWarning on set_ticklabels() requesting a fixed number of ticks
     yticks = plot.get_yticks()
     plot.set_yticks(yticks)
@@ -142,29 +168,43 @@ def create_plot(df_plt_today, now, is_top=None):
     plot.set(xlabel="Detections")
 
     # Generate crosstab matrix for heatmap plot
-    heat = pd.crosstab(df_plt_selection_today['Sci_Name'], df_plt_selection_today['Hour of Day'])
+    heat = pd.crosstab(
+        df_plt_selection_today["Sci_Name"], df_plt_selection_today["Hour of Day"]
+    )
 
     # Order heatmap Birds by frequency of occurrance
     heat.index = pd.CategoricalIndex(heat.index, categories=freq_order)
     heat.sort_index(level=0, inplace=True)
 
-    hours_in_day = pd.Series(data=range(0, 24))
+    hours_in_day = pd.Series(data=range(24))
     heat_frame = pd.DataFrame(data=0, index=heat.index, columns=hours_in_day)
-    heat = (heat+heat_frame).fillna(0)
+    heat = (heat + heat_frame).fillna(0)
     # mask out zeros, so they do not show up in the final plot. this happens when max count/h is one
     heat[heat == 0] = np.nan
 
     # Generatie heatmap plot
-    plot = sns.heatmap(heat, norm=LogNorm(),  annot=True,  annot_kws={"fontsize": 7}, fmt="g", cmap=pal, square=False,
-                       cbar=False, linewidths=0.5, linecolor="Grey", ax=axs[1], yticklabels=False)
+    plot = sns.heatmap(
+        heat,
+        norm=LogNorm(),
+        annot=True,
+        annot_kws={"fontsize": 7},
+        fmt="g",
+        cmap=pal,
+        square=False,
+        cbar=False,
+        linewidths=0.5,
+        linecolor="Grey",
+        ax=axs[1],
+        yticklabels=False,
+    )
 
     # Set color and weight of tick label for current hour
     for label in plot.get_xticklabels():
         if int(label.get_text()) == now.hour:
-            if conf['COLOR_SCHEME'] == "dark":
-                label.set_color('white')
+            if conf["COLOR_SCHEME"] == "dark":
+                label.set_color("white")
             else:
-                label.set_color('yellow')
+                label.set_color("yellow")
 
     plot.set_xticklabels(plot.get_xticklabels(), rotation=0, size=8)
 
@@ -176,13 +216,17 @@ def create_plot(df_plt_today, now, is_top=None):
     plot.set(xlabel="Hour of Day")
     # Set combined plot layout and titles
     y = 1 - 8 / (height * 100)
-    plt.suptitle(f"{plot_type} {readings} Last Updated: {now.strftime('%Y-%m-%d %H:%M')}", y=y)
+    plt.suptitle(
+        f"{plot_type} {readings} Last Updated: {now.strftime('%Y-%m-%d %H:%M')}", y=y
+    )
     f.tight_layout()
     top = 1 - 40 / (height * 100)
     f.subplots_adjust(left=0.125, right=0.9, top=top, wspace=0)
 
     # Save combined plot
-    save_name = os.path.expanduser(f"~/BirdSongs/Extracted/Charts/{name}-{now.strftime('%Y-%m-%d')}.png")
+    save_name = os.path.expanduser(
+        f"~/BirdSongs/Extracted/Charts/{name}-{now.strftime('%Y-%m-%d')}.png"
+    )
     plt.savefig(save_name)
     plt.show()
     plt.close(f)
@@ -192,10 +236,10 @@ def create_plot(df_plt_today, now, is_top=None):
 def load_fonts():
     # Add every font at the specified location
     font_dir = [FONT_DIR]
-    for font in font_manager.findSystemFonts(font_dir, fontext='ttf'):
+    for font in font_manager.findSystemFonts(font_dir, fontext="ttf"):
         font_manager.fontManager.addfont(font)
     # Set font family globally
-    rcParams['font.family'] = get_font()['font.family']
+    rcParams["font.family"] = get_font()["font.family"]
 
 
 def main(daemon, sleep_m):
@@ -217,7 +261,7 @@ def main(daemon, sleep_m):
         if not data.empty:
             create_plot(data, time)
         else:
-            print('empty dataset')
+            print("empty dataset")
         if daemon:
             last_run = now
             sleep(60 * sleep_m)
@@ -225,9 +269,11 @@ def main(daemon, sleep_m):
             break
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--daemon', action='store_true')
-    parser.add_argument('--sleep', default=2, type=int, help='Time between runs (minutes)')
+    parser.add_argument("--daemon", action="store_true")
+    parser.add_argument(
+        "--sleep", default=2, type=int, help="Time between runs (minutes)"
+    )
     args = parser.parse_args()
     main(args.daemon, args.sleep)

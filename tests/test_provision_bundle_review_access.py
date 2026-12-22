@@ -2,21 +2,22 @@
 
 from __future__ import annotations
 
-from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 import io
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest import mock
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "provision_bundle_review_access.py"
 CONFIG = ROOT / "ops" / "cloudflare" / "bundle-review-access.json"
 RECEIPT = ROOT / "ops" / "cloudflare" / "bundle-review-access-receipt.json"
-SPEC = importlib.util.spec_from_file_location("bundle_review_access_provisioner", SCRIPT)
+SPEC = importlib.util.spec_from_file_location(
+    "bundle_review_access_provisioner", SCRIPT
+)
 assert SPEC is not None and SPEC.loader is not None
 provisioner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(provisioner)
@@ -75,7 +76,10 @@ class BundleReviewAccessProvisionerTests(unittest.TestCase):
         self.config = provisioner.load_config(CONFIG)
 
     def _existing_state(self):
-        provider = {**provisioner.desired_identity_provider(self.config), "id": "otp-id"}
+        provider = {
+            **provisioner.desired_identity_provider(self.config),
+            "id": "otp-id",
+        }
         application = {
             **provisioner.desired_application(self.config, "otp-id"),
             "id": "app-id",
@@ -87,7 +91,9 @@ class BundleReviewAccessProvisionerTests(unittest.TestCase):
     def test_config_pins_exact_identity_routes_session_and_hidden_launcher(self):
         application = self.config["application"]
         self.assertEqual(self.config["reviewer_email"], "twarner491@gmail.com")
-        self.assertEqual(tuple(application["destinations"]), provisioner.EXPECTED_DESTINATIONS)
+        self.assertEqual(
+            tuple(application["destinations"]), provisioner.EXPECTED_DESTINATIONS
+        )
         self.assertEqual(application["session_duration"], "24h")
         self.assertFalse(application["app_launcher_visible"])
         self.assertFalse(application["options_preflight_bypass"])
@@ -107,9 +113,7 @@ class BundleReviewAccessProvisionerTests(unittest.TestCase):
             },
         )
         self.assertEqual(receipt["schema_version"], 1)
-        self.assertEqual(
-            receipt["account_id"], "557e541291a977fc1683c53376eb56a0"
-        )
+        self.assertEqual(receipt["account_id"], "557e541291a977fc1683c53376eb56a0")
         self.assertRegex(receipt["account_id"], provisioner.ACCOUNT_ID)
         self.assertEqual(receipt["team_domain"], "twarner.cloudflareaccess.com")
         self.assertRegex(receipt["team_domain"], provisioner.TEAM_DOMAIN)
@@ -150,25 +154,32 @@ class BundleReviewAccessProvisionerTests(unittest.TestCase):
 
     def test_default_dry_run_cannot_construct_or_call_network_client(self):
         output = io.StringIO()
-        with mock.patch.object(
-            provisioner.CloudflareClient,
-            "__init__",
-            side_effect=AssertionError("network client constructed"),
-        ), redirect_stdout(output):
-            status = provisioner.main([], environment={
-                "CLOUDFLARE_API_TOKEN": "this-must-not-be-read-or-used"
-            })
+        with (
+            mock.patch.object(
+                provisioner.CloudflareClient,
+                "__init__",
+                side_effect=AssertionError("network client constructed"),
+            ),
+            redirect_stdout(output),
+        ):
+            status = provisioner.main(
+                [],
+                environment={"CLOUDFLARE_API_TOKEN": "this-must-not-be-read-or-used"},
+            )
         self.assertEqual(status, 0)
         self.assertIn('"network_calls": false', output.getvalue())
         self.assertNotIn("this-must-not-be-read-or-used", output.getvalue())
 
     def test_apply_requires_literal_gate_before_credentials_or_client(self):
         error = io.StringIO()
-        with mock.patch.object(
-            provisioner,
-            "_apply_credentials",
-            side_effect=AssertionError("credentials read"),
-        ), redirect_stderr(error):
+        with (
+            mock.patch.object(
+                provisioner,
+                "_apply_credentials",
+                side_effect=AssertionError("credentials read"),
+            ),
+            redirect_stderr(error),
+        ):
             status = provisioner.main(["--apply"], environment={})
         self.assertEqual(status, 2)
         self.assertIn("literal --confirm APPLY", error.getvalue())
@@ -179,11 +190,14 @@ class BundleReviewAccessProvisionerTests(unittest.TestCase):
             "CLOUDFLARE_ACCOUNT_ID": "a" * 32,
             "CLOUDFLARE_TEAM_DOMAIN": "avianreview.cloudflareaccess.com",
         }
-        with mock.patch.object(
-            provisioner.CloudflareClient,
-            "__init__",
-            side_effect=AssertionError("client constructed"),
-        ), redirect_stderr(error):
+        with (
+            mock.patch.object(
+                provisioner.CloudflareClient,
+                "__init__",
+                side_effect=AssertionError("client constructed"),
+            ),
+            redirect_stderr(error),
+        ):
             status = provisioner.main(
                 ["--apply", "--confirm", "APPLY"], environment=environment
             )
@@ -198,11 +212,14 @@ class BundleReviewAccessProvisionerTests(unittest.TestCase):
             "CLOUDFLARE_API_TOKEN": token,
         }
         error = io.StringIO()
-        with mock.patch.object(
-            provisioner,
-            "reconcile",
-            side_effect=provisioner.ProvisionError(f"echoed {token}"),
-        ), redirect_stderr(error):
+        with (
+            mock.patch.object(
+                provisioner,
+                "reconcile",
+                side_effect=provisioner.ProvisionError(f"echoed {token}"),
+            ),
+            redirect_stderr(error),
+        ):
             status = provisioner.main(
                 ["--apply", "--confirm", "APPLY"], environment=environment
             )
@@ -256,9 +273,7 @@ class BundleReviewAccessProvisionerTests(unittest.TestCase):
         application["session_duration"] = "12h"
         policy["decision"] = "bypass"
         client = FakeClient([provider], [application], [policy])
-        provisioner.reconcile(
-            client, self.config, "avianreview.cloudflareaccess.com"
-        )
+        provisioner.reconcile(client, self.config, "avianreview.cloudflareaccess.com")
         mutations = [call[:2] for call in client.calls if call[0] == "PUT"]
         self.assertEqual(
             mutations,

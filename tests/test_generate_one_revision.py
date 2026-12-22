@@ -3,15 +3,14 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
-from pathlib import Path
 import re
 import sys
 import tempfile
-from types import SimpleNamespace
 import unittest
-from unittest import mock
 from contextlib import ExitStack
-
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "avian/scripts"
@@ -64,24 +63,51 @@ class GenerateOneRevisionTest(unittest.TestCase):
         reference.write_bytes(b"reference")
         patches = [
             mock.patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}),
-            mock.patch.object(sys, "argv", [
-                "generate_one.py", "--sci", "Testus birdus", "--com", "Test Bird",
-                "--force", "--sleep", "0",
-            ]),
-            mock.patch.object(generate_one.pregen, "slugify", return_value="testus-birdus"),
-            mock.patch.object(generate_one.pregen, "load_prompt", return_value="prompt"),
-            mock.patch.object(generate_one.pregen, "load_species_notes", return_value={}),
-            mock.patch.object(generate_one.pregen, "ensure_reference", return_value=reference),
-            mock.patch.object(generate_one.pregen, "select_anti_ref_key", return_value=None),
-            mock.patch.object(generate_one.pregen, "select_style_ref", return_value="missing.png"),
+            mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "generate_one.py",
+                    "--sci",
+                    "Testus birdus",
+                    "--com",
+                    "Test Bird",
+                    "--force",
+                    "--sleep",
+                    "0",
+                ],
+            ),
+            mock.patch.object(
+                generate_one.pregen, "slugify", return_value="testus-birdus"
+            ),
+            mock.patch.object(
+                generate_one.pregen, "load_prompt", return_value="prompt"
+            ),
+            mock.patch.object(
+                generate_one.pregen, "load_species_notes", return_value={}
+            ),
+            mock.patch.object(
+                generate_one.pregen, "ensure_reference", return_value=reference
+            ),
+            mock.patch.object(
+                generate_one.pregen, "select_anti_ref_key", return_value=None
+            ),
+            mock.patch.object(
+                generate_one.pregen, "select_style_ref", return_value="missing.png"
+            ),
             mock.patch.object(generate_one.pregen, "gen_one", side_effect=render),
             mock.patch.object(
-                generate_one, "chroma_cut",
+                generate_one,
+                "chroma_cut",
                 side_effect=lambda _source, target: target.write_bytes(b"rendered-png"),
             ),
         ]
         if subprocess_run is not None:
-            patches.append(mock.patch.object(generate_one.subprocess, "run", side_effect=subprocess_run))
+            patches.append(
+                mock.patch.object(
+                    generate_one.subprocess, "run", side_effect=subprocess_run
+                )
+            )
         with ExitStack() as stack:
             for patch in patches:
                 stack.enter_context(patch)
@@ -106,14 +132,18 @@ class GenerateOneRevisionTest(unittest.TestCase):
         def render(*_args, **_kwargs):
             self.fail("invalid configuration reached the renderer")
 
-        with mock.patch.dict(os.environ, {"GEMINI_IMAGE_MODEL": "private-value/invalid"}):
+        with mock.patch.dict(
+            os.environ, {"GEMINI_IMAGE_MODEL": "private-value/invalid"}
+        ):
             self.assertEqual(self.run_generator(render), 1)
 
         state = json.loads(generate_one.STATE.read_text(encoding="utf-8"))
         self.assertFalse(state["ok"])
         self.assertIn("GEMINI_IMAGE_MODEL", state["error"])
         self.assertNotIn("private-value", state["error"])
-        self.assertEqual(self.revision_state.read_text(encoding="ascii"), "0" * 64 + "\n")
+        self.assertEqual(
+            self.revision_state.read_text(encoding="ascii"), "0" * 64 + "\n"
+        )
 
     def test_successful_masks_child_commits_through_inherited_lock(self) -> None:
         def render(_key, _prompt, _sci, _com, pose, **_kwargs):
@@ -132,9 +162,11 @@ class GenerateOneRevisionTest(unittest.TestCase):
         self.assertRegex(
             self.revision_state.read_text(encoding="ascii"), r"^[0-9a-f]{64}\n$"
         )
-        self.assertTrue(re.fullmatch(
-            r"[0-9a-f]{64}\n", self.revision_state.read_text(encoding="ascii")
-        ))
+        self.assertTrue(
+            re.fullmatch(
+                r"[0-9a-f]{64}\n", self.revision_state.read_text(encoding="ascii")
+            )
+        )
 
 
 if __name__ == "__main__":

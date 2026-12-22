@@ -3,7 +3,6 @@ import shutil
 import subprocess
 import unittest
 
-
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -70,7 +69,11 @@ class BirdWeatherArchitectureTests(unittest.TestCase):
         ):
             lines = self.read(path).splitlines()
             source_index = next(
-                (i for i, line in enumerate(lines) if "source /etc/birdnet/birdnet.conf" in line),
+                (
+                    i
+                    for i, line in enumerate(lines)
+                    if "source /etc/birdnet/birdnet.conf" in line
+                ),
                 len(lines),
             )
             before = "\n".join(lines[:source_index])
@@ -89,10 +92,12 @@ class BirdWeatherArchitectureTests(unittest.TestCase):
         self.assertNotIn('name="birdweather_id"', legacy)
         self.assertNotIn('$_GET["birdweather_id"]', legacy)
         self.assertNotRegex(legacy, r"print\s*[(]\s*\$config\[['\"]BIRDWEATHER_ID")
-        self.assertNotIn('BIRDWEATHER_ID=$birdweather_id', legacy)
+        self.assertNotIn("BIRDWEATHER_ID=$birdweather_id", legacy)
         self.assertIn("For security, it is not shown here", legacy)
         self.assertIn("Full-recording audio is a separate opt-in", legacy)
-        self.assertNotIn("consenting to sharing your soundscapes and detections", legacy)
+        self.assertNotIn(
+            "consenting to sharing your soundscapes and detections", legacy
+        )
 
     def test_legacy_privacy_copy_does_not_promise_audio_redaction(self):
         advanced = self.read("scripts/advanced.php")
@@ -113,7 +118,9 @@ class BirdWeatherArchitectureTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout)
-        self.assertRegex(result.stdout, r"birdweather api tests passed [(][0-9]+ checks[)]")
+        self.assertRegex(
+            result.stdout, r"birdweather api tests passed [(][0-9]+ checks[)]"
+        )
 
 
 if __name__ == "__main__":

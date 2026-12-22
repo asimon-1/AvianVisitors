@@ -10,8 +10,8 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import bundle_validation_report as report
 import bundle_inventory_commitment
+import bundle_validation_report as report
 
 
 class BundleValidationReportTests(unittest.TestCase):
@@ -21,16 +21,31 @@ class BundleValidationReportTests(unittest.TestCase):
         self.archive = self.root / "bundle.zip"
         self.manifest = b'{"format":"avian-visitors-asset-pack"}'
         self.public_manifest = {
-            "id": "test-pack", "version": "1.0.0", "name": "Test pack", "description": "",
+            "id": "test-pack",
+            "version": "1.0.0",
+            "name": "Test pack",
+            "description": "",
             "style": {"id": "woodblock", "name": "Woodblock"},
-            "coverage": {"type": "region", "label": "California", "region_codes": ["US-CA"]},
+            "coverage": {
+                "type": "region",
+                "label": "California",
+                "region_codes": ["US-CA"],
+            },
             "license": {"spdx": "CC-BY-4.0"},
             "attribution": {"creator": "Test", "source_url": None},
-            "provenance": {"method": "manual", "model": None, "review": "contributor-reviewed"},
+            "provenance": {
+                "method": "manual",
+                "model": None,
+                "review": "contributor-reviewed",
+            },
         }
-        self.publish_inventory = [{
-            "file": "illustrations/test.png", "sha256": "d" * 64, "bytes": 1234,
-        }]
+        self.publish_inventory = [
+            {
+                "file": "illustrations/test.png",
+                "sha256": "d" * 64,
+                "bytes": 1234,
+            }
+        ]
         self.required_validation = {
             "publish_manifest_sha256": "c" * 64,
             "publish_object_inventory": self.publish_inventory,
@@ -39,8 +54,13 @@ class BundleValidationReportTests(unittest.TestCase):
             self.publish_inventory
         )
         self.canonical_sample = {
-            "object_ordinal": 0, "file": "illustrations/test.png", "sha256": "d" * 64,
-            "bytes": 1234, "width": 100, "height": 100, "role": "flag",
+            "object_ordinal": 0,
+            "file": "illustrations/test.png",
+            "sha256": "d" * 64,
+            "bytes": 1234,
+            "width": 100,
+            "height": 100,
+            "role": "flag",
         }
         with zipfile.ZipFile(self.archive, "w") as bundle:
             bundle.writestr("manifest.json", self.manifest)
@@ -51,23 +71,37 @@ class BundleValidationReportTests(unittest.TestCase):
     def test_success_is_bounded_and_contains_only_hashes_and_counts(self):
         validation = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 12, "objects": 24, "expanded_bytes": 4096,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 12,
+            "objects": 24,
+            "expanded_bytes": 4096,
             "object_inventory": [{"private": "not forwarded"}],
             "public_manifest": self.public_manifest,
         }
         result = report.build_report(self.archive, validation)
         self.assertTrue(result["ok"])
-        self.assertEqual(result["summary"]["manifest_sha256"], hashlib.sha256(self.manifest).hexdigest())
+        self.assertEqual(
+            result["summary"]["manifest_sha256"],
+            hashlib.sha256(self.manifest).hexdigest(),
+        )
         self.assertNotIn("object_inventory", json.dumps(result))
         self.assertEqual(result["public_manifest"], self.public_manifest)
 
-    def test_secret_bearing_job_can_report_from_precomputed_hashes_without_archive(self):
+    def test_secret_bearing_job_can_report_from_precomputed_hashes_without_archive(
+        self,
+    ):
         validation = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 1, "objects": 1, "expanded_bytes": 1024,
-            "archive_sha256": "a" * 64, "manifest_sha256": "b" * 64,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 1,
+            "objects": 1,
+            "expanded_bytes": 1024,
+            "archive_sha256": "a" * 64,
+            "manifest_sha256": "b" * 64,
             "public_manifest": self.public_manifest,
         }
         result = report.build_report(None, validation)
@@ -75,7 +109,9 @@ class BundleValidationReportTests(unittest.TestCase):
         self.assertEqual(result["summary"]["archive_sha256"], "a" * 64)
 
     def test_failure_text_is_cleaned_and_truncated(self):
-        result = report.build_report(self.archive, {"ok": False, "error": "<bad>\n" + "x" * 300})
+        result = report.build_report(
+            self.archive, {"ok": False, "error": "<bad>\n" + "x" * 300}
+        )
         self.assertFalse(result["ok"])
         self.assertNotIn("<", result["findings"][0])
         self.assertLessEqual(len(result["findings"][0]), 240)
@@ -87,30 +123,47 @@ class BundleValidationReportTests(unittest.TestCase):
         self.assertEqual(len(second), report.MAX_ILLUSTRATION_PATH_CHARS)
 
         def normalize(path):
-            return report.normalize_ai_review({
-                "schema_version": 1,
-                "prompt_version": "avian-bundle-triage-v2",
-                "model": "gpt-5.6-luna",
-                "ok": True,
-                "checked": 1,
-                "sampled": 1,
-                "bird_assessment": {"not_bird": 0, "uncertain": 0},
-                "style_assessment": {
-                    "name_fit": "apt", "consistency": "consistent", "summary": "Exact.",
+            return report.normalize_ai_review(
+                {
+                    "schema_version": 1,
+                    "prompt_version": "avian-bundle-triage-v2",
+                    "model": "gpt-5.6-luna",
+                    "ok": True,
+                    "checked": 1,
+                    "sampled": 1,
+                    "bird_assessment": {"not_bird": 0, "uncertain": 0},
+                    "style_assessment": {
+                        "name_fit": "apt",
+                        "consistency": "consistent",
+                        "summary": "Exact.",
+                    },
+                    "flags": [
+                        {
+                            "file": path,
+                            "code": "style_uncertain",
+                            "confidence": 0.8,
+                            "reason": "Review.",
+                            "canonical_index": 0,
+                            "preview": {"sha256": "a" * 64, "bytes": 1234},
+                        }
+                    ],
+                    "canonical_samples": [
+                        {
+                            "object_ordinal": 0,
+                            "file": path,
+                            "sha256": "d" * 64,
+                            "bytes": 1234,
+                            "width": 100,
+                            "height": 80,
+                            "role": "flag",
+                        }
+                    ],
+                    "total_flag_count": 1,
+                    "flags_truncated": False,
+                    "contact_sheet": {"sha256": "b" * 64, "bytes": 2345, "sampled": 1},
                 },
-                "flags": [{
-                    "file": path, "code": "style_uncertain", "confidence": 0.8,
-                    "reason": "Review.", "canonical_index": 0,
-                    "preview": {"sha256": "a" * 64, "bytes": 1234},
-                }],
-                "canonical_samples": [{
-                    "object_ordinal": 0, "file": path, "sha256": "d" * 64,
-                    "bytes": 1234, "width": 100, "height": 80, "role": "flag",
-                }],
-                "total_flag_count": 1,
-                "flags_truncated": False,
-                "contact_sheet": {"sha256": "b" * 64, "bytes": 2345, "sampled": 1},
-            }, 1)
+                1,
+            )
 
         first_result = normalize(first)
         second_result = normalize(second)
@@ -134,16 +187,30 @@ class BundleValidationReportTests(unittest.TestCase):
             "sampled": 1,
             "bird_assessment": {"not_bird": 0, "uncertain": 0},
             "style_assessment": {
-                "name_fit": "apt", "consistency": "consistent", "summary": "Exact.",
+                "name_fit": "apt",
+                "consistency": "consistent",
+                "summary": "Exact.",
             },
-            "flags": [{
-                "file": overlong, "code": "style_uncertain", "confidence": 0.8,
-                "reason": "Review.", "canonical_index": 0,
-            }],
-            "canonical_samples": [{
-                "object_ordinal": 0, "file": overlong, "sha256": "d" * 64,
-                "bytes": 1234, "width": 100, "height": 80, "role": "flag",
-            }],
+            "flags": [
+                {
+                    "file": overlong,
+                    "code": "style_uncertain",
+                    "confidence": 0.8,
+                    "reason": "Review.",
+                    "canonical_index": 0,
+                }
+            ],
+            "canonical_samples": [
+                {
+                    "object_ordinal": 0,
+                    "file": overlong,
+                    "sha256": "d" * 64,
+                    "bytes": 1234,
+                    "width": 100,
+                    "height": 80,
+                    "role": "flag",
+                }
+            ],
             "total_flag_count": 1,
             "flags_truncated": False,
             "contact_sheet": {"sha256": "b" * 64, "bytes": 2345, "sampled": 1},
@@ -155,9 +222,14 @@ class BundleValidationReportTests(unittest.TestCase):
     def test_report_rejects_delete_control_in_public_text_and_url(self):
         base = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 1, "objects": 1, "expanded_bytes": 1024,
-            "archive_sha256": "a" * 64, "manifest_sha256": "b" * 64,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 1,
+            "objects": 1,
+            "expanded_bytes": 1024,
+            "archive_sha256": "a" * 64,
+            "manifest_sha256": "b" * 64,
         }
         for public_manifest in (
             {**self.public_manifest, "description": "delete\x7fcontrol"},
@@ -171,7 +243,8 @@ class BundleValidationReportTests(unittest.TestCase):
         ):
             with self.subTest(public_manifest=public_manifest):
                 result = report.build_report(
-                    None, {**base, "public_manifest": public_manifest},
+                    None,
+                    {**base, "public_manifest": public_manifest},
                 )
                 self.assertFalse(result["ok"])
                 self.assertIn("public manifest", result["findings"][0])
@@ -179,16 +252,22 @@ class BundleValidationReportTests(unittest.TestCase):
     def test_report_rejects_reserved_community_id_and_invalid_coverage_semantics(self):
         base = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 1, "objects": 1, "expanded_bytes": 1024,
-            "archive_sha256": "a" * 64, "manifest_sha256": "b" * 64,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 1,
+            "objects": 1,
+            "expanded_bytes": 1024,
+            "archive_sha256": "a" * 64,
+            "manifest_sha256": "b" * 64,
         }
         reserved = {
             **self.public_manifest,
             "id": "official-lookalike",
         }
         result = report.build_report(
-            None, {**base, "id": "official-lookalike", "public_manifest": reserved},
+            None,
+            {**base, "id": "official-lookalike", "public_manifest": reserved},
         )
         self.assertFalse(result["ok"])
         self.assertIn("public manifest", result["findings"][0])
@@ -198,19 +277,30 @@ class BundleValidationReportTests(unittest.TestCase):
             {"type": "global", "label": "Global", "region_codes": ["US-CA"]},
         ):
             with self.subTest(coverage=coverage):
-                result = report.build_report(None, {
-                    **base,
-                    "public_manifest": {**self.public_manifest, "coverage": coverage},
-                })
+                result = report.build_report(
+                    None,
+                    {
+                        **base,
+                        "public_manifest": {
+                            **self.public_manifest,
+                            "coverage": coverage,
+                        },
+                    },
+                )
                 self.assertFalse(result["ok"])
                 self.assertIn("public manifest", result["findings"][0])
 
     def test_report_rejects_literal_backslash_in_attribution_url(self):
         validation = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 1, "objects": 1, "expanded_bytes": 1024,
-            "archive_sha256": "a" * 64, "manifest_sha256": "b" * 64,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 1,
+            "objects": 1,
+            "expanded_bytes": 1024,
+            "archive_sha256": "a" * 64,
+            "manifest_sha256": "b" * 64,
             "public_manifest": {
                 **self.public_manifest,
                 "attribution": {
@@ -256,8 +346,12 @@ class BundleValidationReportTests(unittest.TestCase):
         }
         validation = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 1, "objects": 1, "expanded_bytes": 1024,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 1,
+            "objects": 1,
+            "expanded_bytes": 1024,
             "public_manifest": self.public_manifest,
         }
         result = report.build_report(self.archive, validation, context)
@@ -267,12 +361,18 @@ class BundleValidationReportTests(unittest.TestCase):
     def test_moderation_outage_fails_closed(self):
         validation = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 1, "objects": 1, "expanded_bytes": 1024,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 1,
+            "objects": 1,
+            "expanded_bytes": 1024,
             "public_manifest": self.public_manifest,
         }
         result = report.build_report(
-            self.archive, validation, moderation={"ok": False, "error": "moderation request failed"}
+            self.archive,
+            validation,
+            moderation={"ok": False, "error": "moderation request failed"},
         )
         self.assertFalse(result["ok"])
         self.assertEqual(result["findings"], ["moderation request failed"])
@@ -281,12 +381,19 @@ class BundleValidationReportTests(unittest.TestCase):
     def test_flagged_safety_content_blocks_submission(self):
         validation = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 1, "objects": 1, "expanded_bytes": 1024,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 1,
+            "objects": 1,
+            "expanded_bytes": 1024,
             "public_manifest": self.public_manifest,
         }
         moderation = {
-            "ok": True, "images": 1, "checked": 2, "flagged_count": 1,
+            "ok": True,
+            "images": 1,
+            "checked": 2,
+            "flagged_count": 1,
             "metadata_checked": True,
             "object_inventory_sha256": self.inventory_sha256,
             "flagged": [{"file": "illustrations/test.png", "categories": ["violence"]}],
@@ -300,12 +407,19 @@ class BundleValidationReportTests(unittest.TestCase):
     def test_incomplete_safety_coverage_fails_closed(self):
         validation = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 2, "objects": 2, "expanded_bytes": 1024,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 2,
+            "objects": 2,
+            "expanded_bytes": 1024,
             "public_manifest": self.public_manifest,
         }
         moderation = {
-            "ok": True, "checked": 2, "flagged_count": 0, "flagged": [],
+            "ok": True,
+            "checked": 2,
+            "flagged_count": 0,
+            "flagged": [],
             "metadata_checked": True,
             "object_inventory_sha256": self.inventory_sha256,
         }
@@ -316,10 +430,18 @@ class BundleValidationReportTests(unittest.TestCase):
     def test_unapproved_hosted_license_cannot_enter_success_report(self):
         validation = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 1, "objects": 1, "expanded_bytes": 1024,
-            "archive_sha256": "a" * 64, "manifest_sha256": "b" * 64,
-            "public_manifest": {**self.public_manifest, "license": {"spdx": "LicenseRef-Custom"}},
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 1,
+            "objects": 1,
+            "expanded_bytes": 1024,
+            "archive_sha256": "a" * 64,
+            "manifest_sha256": "b" * 64,
+            "public_manifest": {
+                **self.public_manifest,
+                "license": {"spdx": "LicenseRef-Custom"},
+            },
         }
         result = report.build_report(None, validation)
         self.assertFalse(result["ok"])
@@ -328,8 +450,12 @@ class BundleValidationReportTests(unittest.TestCase):
     def test_ai_flags_are_bounded_structured_and_advisory(self):
         validation = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 1, "objects": 1, "expanded_bytes": 1024,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 1,
+            "objects": 1,
+            "expanded_bytes": 1024,
             "public_manifest": self.public_manifest,
         }
         ai_review = {
@@ -340,15 +466,21 @@ class BundleValidationReportTests(unittest.TestCase):
             "checked": 1,
             "sampled": 1,
             "bird_assessment": {"not_bird": 1, "uncertain": 0},
-            "style_assessment": {"name_fit": "mismatch", "consistency": "mixed", "summary": "Two treatments."},
-            "flags": [{
-                "file": "illustrations/test.png",
-                "code": "not_bird",
-                "confidence": .94,
-                "reason": "The subject appears to be a cat.",
-                "canonical_index": 0,
-                "preview": {"sha256": "a" * 64, "bytes": 1234},
-            }],
+            "style_assessment": {
+                "name_fit": "mismatch",
+                "consistency": "mixed",
+                "summary": "Two treatments.",
+            },
+            "flags": [
+                {
+                    "file": "illustrations/test.png",
+                    "code": "not_bird",
+                    "confidence": 0.94,
+                    "reason": "The subject appears to be a cat.",
+                    "canonical_index": 0,
+                    "preview": {"sha256": "a" * 64, "bytes": 1234},
+                }
+            ],
             "canonical_samples": [self.canonical_sample],
             "total_flag_count": 1,
             "flags_truncated": False,
@@ -364,25 +496,44 @@ class BundleValidationReportTests(unittest.TestCase):
     def test_ai_flag_truncation_is_explicit(self):
         validation = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 6, "objects": 6, "expanded_bytes": 1024,
-            "archive_sha256": "a" * 64, "manifest_sha256": "b" * 64,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 6,
+            "objects": 6,
+            "expanded_bytes": 1024,
+            "archive_sha256": "a" * 64,
+            "manifest_sha256": "b" * 64,
             "public_manifest": self.public_manifest,
         }
-        flags = [{
-            "file": "illustrations/test.png", "code": "style_outlier",
-            "confidence": .8, "reason": f"Outlier {index}", "canonical_index": 0,
-            "preview": {"sha256": "a" * 64, "bytes": 1234},
-        } for index in range(40)]
+        flags = [
+            {
+                "file": "illustrations/test.png",
+                "code": "style_outlier",
+                "confidence": 0.8,
+                "reason": f"Outlier {index}",
+                "canonical_index": 0,
+                "preview": {"sha256": "a" * 64, "bytes": 1234},
+            }
+            for index in range(40)
+        ]
         ai_review = {
-            "schema_version": 1, "prompt_version": "avian-bundle-triage-v1",
-            "model": "gpt-5.6-luna", "ok": True, "checked": 6, "sampled": 6,
+            "schema_version": 1,
+            "prompt_version": "avian-bundle-triage-v1",
+            "model": "gpt-5.6-luna",
+            "ok": True,
+            "checked": 6,
+            "sampled": 6,
             "bird_assessment": {"not_bird": 0, "uncertain": 0},
             "style_assessment": {
-                "name_fit": "apt", "consistency": "mixed", "summary": "Some outliers.",
+                "name_fit": "apt",
+                "consistency": "mixed",
+                "summary": "Some outliers.",
             },
-            "flags": flags, "canonical_samples": [self.canonical_sample],
-            "total_flag_count": 41, "flags_truncated": True,
+            "flags": flags,
+            "canonical_samples": [self.canonical_sample],
+            "total_flag_count": 41,
+            "flags_truncated": True,
             "contact_sheet": {"sha256": "b" * 64, "bytes": 2345, "sampled": 6},
         }
         result = report.build_report(None, validation, ai_review=ai_review)
@@ -391,29 +542,42 @@ class BundleValidationReportTests(unittest.TestCase):
         self.assertTrue(result["ai_review"]["flags_truncated"])
         self.assertTrue(any("40 of 41" in finding for finding in result["findings"]))
 
-    def test_thirteen_object_report_keeps_style_and_contact_sample_counts_independent(self):
-        inventory = [{
-            "file": f"illustrations/bird-{index}.png",
-            "sha256": f"{index + 1:064x}",
-            "bytes": 1000 + index,
-        } for index in range(13)]
+    def test_thirteen_object_report_keeps_style_and_contact_sample_counts_independent(
+        self,
+    ):
+        inventory = [
+            {
+                "file": f"illustrations/bird-{index}.png",
+                "sha256": f"{index + 1:064x}",
+                "bytes": 1000 + index,
+            }
+            for index in range(13)
+        ]
         validation = {
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 13, "objects": 13, "expanded_bytes": 20_000,
-            "archive_sha256": "a" * 64, "manifest_sha256": "b" * 64,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 13,
+            "objects": 13,
+            "expanded_bytes": 20_000,
+            "archive_sha256": "a" * 64,
+            "manifest_sha256": "b" * 64,
             "publish_manifest_sha256": "c" * 64,
             "publish_object_inventory": inventory,
             "public_manifest": self.public_manifest,
         }
-        samples = [{
-            "object_ordinal": index,
-            "file": item["file"],
-            "sha256": item["sha256"],
-            "bytes": item["bytes"],
-            "width": 100,
-            "height": 80,
-            "role": "control",
-        } for index, item in enumerate(inventory[:12])]
+        samples = [
+            {
+                "object_ordinal": index,
+                "file": item["file"],
+                "sha256": item["sha256"],
+                "bytes": item["bytes"],
+                "width": 100,
+                "height": 80,
+                "role": "control",
+            }
+            for index, item in enumerate(inventory[:12])
+        ]
         ai_review = {
             "schema_version": 1,
             "prompt_version": "avian-bundle-triage-v2",
@@ -423,7 +587,9 @@ class BundleValidationReportTests(unittest.TestCase):
             "sampled": 6,
             "bird_assessment": {"not_bird": 0, "uncertain": 0},
             "style_assessment": {
-                "name_fit": "apt", "consistency": "consistent", "summary": "Consistent.",
+                "name_fit": "apt",
+                "consistency": "consistent",
+                "summary": "Consistent.",
             },
             "flags": [],
             "canonical_samples": samples,
@@ -436,12 +602,17 @@ class BundleValidationReportTests(unittest.TestCase):
             "images": 13,
             "checked": 14,
             "metadata_checked": True,
-            "object_inventory_sha256": bundle_inventory_commitment.inventory_sha256(inventory),
+            "object_inventory_sha256": bundle_inventory_commitment.inventory_sha256(
+                inventory
+            ),
             "flagged": [],
             "flagged_count": 0,
         }
         result = report.build_report(
-            None, validation, moderation=moderation, ai_review=ai_review,
+            None,
+            validation,
+            moderation=moderation,
+            ai_review=ai_review,
         )
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["ai_review"]["sampled"], 6)
@@ -450,8 +621,12 @@ class BundleValidationReportTests(unittest.TestCase):
     def test_ai_outage_is_visible_but_does_not_fail_safe_submission(self):
         validation = {
             **self.required_validation,
-            "ok": True, "id": "test-pack", "version": "1.0.0",
-            "species": 1, "objects": 1, "expanded_bytes": 1024,
+            "ok": True,
+            "id": "test-pack",
+            "version": "1.0.0",
+            "species": 1,
+            "objects": 1,
+            "expanded_bytes": 1024,
             "public_manifest": self.public_manifest,
         }
         ai_review = report.failed_ai_review("temporary API outage")

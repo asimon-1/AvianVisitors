@@ -14,7 +14,6 @@ from unittest import mock
 
 from PIL import Image
 
-
 FRAME = Path(__file__).resolve().parent
 sys.path.insert(0, str(FRAME))
 ISOLATED_ROOT = (
@@ -24,16 +23,18 @@ ISOLATED_ROOT = (
 )
 ISOLATED_ROOT_WITH_SUDO = ISOLATED_ROOT and Path("/usr/bin/sudo").is_file()
 
-import display
 import birdweather
 import bundle_runtime
+import display
 
 
 def _load_shoot_for_unit_tests():
     # Prefer the real dependency even when it has not been imported yet. A
     # missing dependency may be stubbed only while loading this private unit
     # module, never in the global import state used by real browser tests.
-    spec = importlib.util.spec_from_file_location("bundle_test_shoot", FRAME / "shoot.py")
+    spec = importlib.util.spec_from_file_location(
+        "bundle_test_shoot", FRAME / "shoot.py"
+    )
     module = importlib.util.module_from_spec(spec)
     try:
         import playwright.sync_api
@@ -45,9 +46,13 @@ def _load_shoot_for_unit_tests():
         sync_api.TimeoutError = type("PWTimeout", (Exception,), {})
         sync_api.sync_playwright = lambda: None
         playwright.sync_api = sync_api
-        with mock.patch.dict(sys.modules, {
-            "playwright": playwright, "playwright.sync_api": sync_api,
-        }):
+        with mock.patch.dict(
+            sys.modules,
+            {
+                "playwright": playwright,
+                "playwright.sync_api": sync_api,
+            },
+        ):
             spec.loader.exec_module(module)
     else:
         spec.loader.exec_module(module)
@@ -68,18 +73,18 @@ class FakeRoute:
 
 class FrameBundleLocationTests(unittest.TestCase):
     def test_numbered_cutout_resolves_exact_choice(self):
-        resolver = mock.Mock(return_value=Path('/verified/bird-11.png'))
+        resolver = mock.Mock(return_value=Path("/verified/bird-11.png"))
         handler = shoot._make_cutout_handler(resolver=resolver, errors=[])
-        base = 'http://birdnet.local/avian/api/cutout.php?sci=Corvus%20corax&pose='
-        route = FakeRoute(base + '11')
+        base = "http://birdnet.local/avian/api/cutout.php?sci=Corvus%20corax&pose="
+        route = FakeRoute(base + "11")
         handler(route)
-        resolver.assert_called_once_with('Corvus corax', 'variant-11')
-        self.assertEqual(route.fulfilled['path'], '/verified/bird-11.png')
+        resolver.assert_called_once_with("Corvus corax", "variant-11")
+        self.assertEqual(route.fulfilled["path"], "/verified/bird-11.png")
         resolver.reset_mock()
-        for choice in ('0', '33', '01', '11suffix'):
+        for choice in ("0", "33", "01", "11suffix"):
             route = FakeRoute(base + choice)
             handler(route)
-            self.assertEqual(route.fulfilled['status'], 400)
+            self.assertEqual(route.fulfilled["status"], 400)
         resolver.assert_not_called()
 
     def test_cutouts_are_bound_to_the_active_manifest_and_selection(self):
@@ -87,50 +92,87 @@ class FrameBundleLocationTests(unittest.TestCase):
         resolver = mock.Mock(return_value=Path("/verified/corvus-corax.png"))
         provider = mock.Mock(return_value={"active": active})
         prefix = "http://birdnet.local/avian/api/cutout.php?sci=Corvus%20corax&pose=1"
-        handler = shoot._make_cutout_handler(resolver=resolver, bundle_assets=provider, errors=[])
-        for suffix in ("", "&bundle=" + "a" * 64, "&bundle=" + "a" * 64 + "&content=" + "b" * 64):
+        handler = shoot._make_cutout_handler(
+            resolver=resolver, bundle_assets=provider, errors=[]
+        )
+        for suffix in (
+            "",
+            "&bundle=" + "a" * 64,
+            "&bundle=" + "a" * 64 + "&content=" + "b" * 64,
+        ):
             route = FakeRoute(prefix + suffix)
             handler(route)
             self.assertEqual(route.fulfilled["path"], "/verified/corvus-corax.png")
         resolver.reset_mock()
-        for suffix in ("&bundle=" + "c" * 64, "&content=" + "c" * 64,
-                       "&bundle=" + "a" * 64 + "&bundle=" + "a" * 64, "&content="):
+        for suffix in (
+            "&bundle=" + "c" * 64,
+            "&content=" + "c" * 64,
+            "&bundle=" + "a" * 64 + "&bundle=" + "a" * 64,
+            "&content=",
+        ):
             route = FakeRoute(prefix + suffix)
             handler(route)
             self.assertEqual(route.fulfilled["status"], 500)
         resolver.assert_not_called()
 
     def test_changed_selection_refreshes_unchanged_species(self):
-        bundle = types.SimpleNamespace(drawable_slugs=frozenset({"corvus-corax"}),
-                                       reference={"revision": "a" * 64, "selection_revision": "b" * 64})
+        bundle = types.SimpleNamespace(
+            drawable_slugs=frozenset({"corvus-corax"}),
+            reference={"revision": "a" * 64, "selection_revision": "b" * 64},
+        )
         config = dict(display.DEFAULTS)
         rows = [{"sci": "Corvus corax", "n": 1}]
         saved = []
-        with mock.patch.object(bundle_runtime, "active_bundle", return_value=bundle), \
-             mock.patch.object(display, "load_state", return_value={"signature": None, "last_refresh": 0}), \
-             mock.patch.object(display, "fetch_species", return_value=rows), \
-             mock.patch.object(display, "obtain_image", return_value=Image.new("RGB", (2, 2))), \
-             mock.patch.object(display, "fit_panel", side_effect=lambda image: image), \
-             mock.patch.object(display, "mat_and_center", side_effect=lambda image, *_: image), \
-             mock.patch.object(display, "push_panel"), \
-             mock.patch.object(display, "save_state", side_effect=lambda _, signature, __: saved.append(signature)):
+        with (
+            mock.patch.object(bundle_runtime, "active_bundle", return_value=bundle),
+            mock.patch.object(
+                display,
+                "load_state",
+                return_value={"signature": None, "last_refresh": 0},
+            ),
+            mock.patch.object(display, "fetch_species", return_value=rows),
+            mock.patch.object(
+                display, "obtain_image", return_value=Image.new("RGB", (2, 2))
+            ),
+            mock.patch.object(display, "fit_panel", side_effect=lambda image: image),
+            mock.patch.object(
+                display, "mat_and_center", side_effect=lambda image, *_: image
+            ),
+            mock.patch.object(display, "push_panel"),
+            mock.patch.object(
+                display,
+                "save_state",
+                side_effect=lambda _, signature, __: saved.append(signature),
+            ),
+        ):
             self.assertTrue(display.run(config, force=True))
             bundle.reference["selection_revision"] = "c" * 64
             self.assertTrue(display.run(config, force=True))
         self.assertNotEqual(saved[0], saved[1])
 
     def test_station_location_is_bound_to_exact_public_station(self):
-        payload = {"data": {"station": {"id": "42", "coords": {"lat": 0.0, "lon": 0.0}}}}
-        with mock.patch.object(birdweather, "_graphql", return_value=payload) as graphql:
+        payload = {
+            "data": {"station": {"id": "42", "coords": {"lat": 0.0, "lon": 0.0}}}
+        }
+        with mock.patch.object(
+            birdweather, "_graphql", return_value=payload
+        ) as graphql:
             self.assertEqual(birdweather.station_location("42"), (0.0, 0.0))
         self.assertEqual(graphql.call_args.kwargs["variables"], {"stationId": "42"})
         self.assertTrue(graphql.call_args.kwargs["strict"])
-        for station in (None, {"id": "43", "coords": {"lat": 1, "lon": 2}},
-                        {"id": "42", "coords": {"lat": float("nan"), "lon": 2}},
-                        {"id": "42", "coords": {"lat": 91, "lon": 2}}):
-            with mock.patch.object(birdweather, "_graphql", return_value={"data": {"station": station}}):
-                with self.assertRaises(birdweather.BirdWeatherError):
-                    birdweather.station_location("42")
+        for station in (
+            None,
+            {"id": "43", "coords": {"lat": 1, "lon": 2}},
+            {"id": "42", "coords": {"lat": float("nan"), "lon": 2}},
+            {"id": "42", "coords": {"lat": 91, "lon": 2}},
+        ):
+            with (
+                mock.patch.object(
+                    birdweather, "_graphql", return_value={"data": {"station": station}}
+                ),
+                self.assertRaises(birdweather.BirdWeatherError),
+            ):
+                birdweather.station_location("42")
 
 
 class FrameBundleRenderIntegrationTests(unittest.TestCase):
@@ -173,7 +215,7 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
             "#!/bin/sh\n"
             "printf 'uid=%s\\nhome=%s\\nuser=%s\\nlogname=%s\\n' "
             '"$(/usr/bin/id -u)" "$HOME" "$USER" "$LOGNAME"\n'
-            'for argument do printf \'<%s>\\n\' "$argument"; done\n'
+            "for argument do printf '<%s>\\n' \"$argument\"; done\n"
         )
         control.chmod(0o755)
         os.chown(control, owner_uid if control_uid is None else control_uid, -1)
@@ -321,7 +363,9 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
                 image.close()
                 birdweather = dict(base, species_source="birdweather")
                 image = display.obtain_image(
-                    birdweather, species=[{"sci": "Corvus corax", "n": 1}], bundle=bundle
+                    birdweather,
+                    species=[{"sci": "Corvus corax", "n": 1}],
+                    bundle=bundle,
                 )
                 image.close()
 
@@ -357,13 +401,15 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
             {"sci": "Xenops minutus", "com": "Plain Xenops", "n": 9},
             {"sci": "Corvus corax", "com": "Common Raven", "n": 8},
         ]
-        with mock.patch.object(birdweather, "geocode", return_value=(1.0, 2.0)), \
-             mock.patch.object(birdweather, "top_species", return_value=rows), \
-             mock.patch.object(birdweather, "triangulate", return_value=[]), \
-             mock.patch.object(birdweather, "ebird_nearby", return_value=[]), \
-             mock.patch.object(
-                 birdweather, "drawable_slugs", return_value={"corvus-corax"}
-             ):
+        with (
+            mock.patch.object(birdweather, "geocode", return_value=(1.0, 2.0)),
+            mock.patch.object(birdweather, "top_species", return_value=rows),
+            mock.patch.object(birdweather, "triangulate", return_value=[]),
+            mock.patch.object(birdweather, "ebird_nearby", return_value=[]),
+            mock.patch.object(
+                birdweather, "drawable_slugs", return_value={"corvus-corax"}
+            ),
+        ):
             active = birdweather.species_for_zip(
                 "94107", radii=(15,), drawable={"xenops-minutus"}
             )
@@ -381,10 +427,13 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
             species_source="birdweather",
             bw_station_id="314",
         )
-        with mock.patch.object(
-            birdweather, "top_species_for_station", return_value=rows
-        ), mock.patch.object(
-            birdweather, "drawable_slugs", return_value={"corvus-corax"}
+        with (
+            mock.patch.object(
+                birdweather, "top_species_for_station", return_value=rows
+            ),
+            mock.patch.object(
+                birdweather, "drawable_slugs", return_value={"corvus-corax"}
+            ),
         ):
             species = display.fetch_species(
                 config,
@@ -392,8 +441,12 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
             )
         self.assertEqual([row["sci"] for row in species], ["Xenops minutus"])
 
-    def test_birdweather_signature_and_no_signature_use_same_active_inventory(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="avian-frame-birdweather-") as directory:
+    def test_birdweather_signature_and_no_signature_use_same_active_inventory(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory(
+            prefix="avian-frame-birdweather-"
+        ) as directory:
             bundle = types.SimpleNamespace(
                 resolve=mock.Mock(),
                 dims_path=Path(directory) / "dims.json",
@@ -412,9 +465,15 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
             )
             species = [{"sci": "Xenops minutus", "com": "Plain Xenops", "n": 2}]
 
-            with mock.patch.object(bundle_runtime, "active_bundle", return_value=bundle), \
-                 mock.patch.object(display, "fetch_species", return_value=species) as fetch, \
-                 mock.patch.object(display, "obtain_image", return_value=Image.new("RGB", (2, 2))):
+            with (
+                mock.patch.object(bundle_runtime, "active_bundle", return_value=bundle),
+                mock.patch.object(
+                    display, "fetch_species", return_value=species
+                ) as fetch,
+                mock.patch.object(
+                    display, "obtain_image", return_value=Image.new("RGB", (2, 2))
+                ),
+            ):
                 self.assertTrue(
                     display.run(config, preview=str(Path(directory) / "signature.png"))
                 )
@@ -425,8 +484,12 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
 
             fake_shoot = types.ModuleType("shoot")
             fake_shoot.shoot_birdweather = render_birdweather
-            with mock.patch.dict(sys.modules, {"shoot": fake_shoot}), \
-                 mock.patch.object(display, "fetch_species", return_value=species) as fetch:
+            with (
+                mock.patch.dict(sys.modules, {"shoot": fake_shoot}),
+                mock.patch.object(
+                    display, "fetch_species", return_value=species
+                ) as fetch,
+            ):
                 image = display.obtain_image(config, species=None, bundle=bundle)
                 image.close()
             self.assertEqual(fetch.call_args.kwargs["drawable"], bundle.drawable_slugs)
@@ -439,7 +502,9 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
         Path("/usr/bin/setpriv").is_file(),
         "requires the target's no-new-privileges launcher",
     )
-    def test_installed_symlink_launcher_resolves_checkout_and_preserves_argv(self) -> None:
+    def test_installed_symlink_launcher_resolves_checkout_and_preserves_argv(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory(prefix="avian-frame-launcher-") as directory:
             root = Path(directory)
             root.chmod(0o755)
@@ -515,7 +580,9 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
         "requires an explicitly enabled disposable root container",
     )
     def test_root_owned_installed_launcher_drops_before_checkout_control(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="avian-frame-installed-launcher-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="avian-frame-installed-launcher-"
+        ) as directory:
             root = Path(directory)
             invoking_uid = 65534
             invoking_user = pwd.getpwuid(invoking_uid)
@@ -541,8 +608,7 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
             self.assertFalse((root / "should-never-exist").exists())
 
     @unittest.skipUnless(
-        ISOLATED_ROOT_WITH_SUDO
-        and Path("/usr/sbin/useradd").is_file(),
+        ISOLATED_ROOT_WITH_SUDO and Path("/usr/sbin/useradd").is_file(),
         "requires an explicitly enabled disposable root container",
     )
     def test_installed_launcher_forces_numeric_uid_resolution(self) -> None:
@@ -571,7 +637,9 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
             )
         )
 
-        with tempfile.TemporaryDirectory(prefix="avian-frame-installed-launcher-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="avian-frame-installed-launcher-"
+        ) as directory:
             root = Path(directory)
             installed = self._installed_launcher_fixture(root, owner_uid=65534)
             control = root / "checkout" / "frame" / "vendor" / "avian-bundle-control"
@@ -603,7 +671,9 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
         "requires an explicitly enabled disposable root container",
     )
     def test_installed_launcher_rejects_root_or_noncanonical_sudo_uid(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="avian-frame-installed-launcher-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="avian-frame-installed-launcher-"
+        ) as directory:
             root = Path(directory)
             installed = self._installed_launcher_fixture(root, owner_uid=65534)
 
@@ -638,7 +708,9 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
         "requires an explicitly enabled disposable root container",
     )
     def test_installed_launcher_rejects_uid_other_than_control_owner(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="avian-frame-installed-launcher-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="avian-frame-installed-launcher-"
+        ) as directory:
             root = Path(directory)
             installed = self._installed_launcher_fixture(root, owner_uid=65534)
 
@@ -659,7 +731,9 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
         "requires an explicitly enabled disposable root container",
     )
     def test_installed_launcher_blocks_nested_sudo_from_mutable_control(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="avian-frame-installed-launcher-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="avian-frame-installed-launcher-"
+        ) as directory:
             root = Path(directory)
             installed = self._installed_launcher_fixture(root, owner_uid=65534)
             control = root / "checkout" / "frame" / "vendor" / "avian-bundle-control"
@@ -683,7 +757,9 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
         "requires an explicitly enabled disposable root container",
     )
     def test_nonroot_installed_launcher_blocks_nested_sudo(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="avian-frame-installed-launcher-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="avian-frame-installed-launcher-"
+        ) as directory:
             root = Path(directory)
             installed = self._installed_launcher_fixture(root, owner_uid=65534)
             control = root / "checkout" / "frame" / "vendor" / "avian-bundle-control"
@@ -707,8 +783,12 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
         ISOLATED_ROOT_WITH_SUDO,
         "requires an explicitly enabled disposable root container",
     )
-    def test_checkout_launcher_blocks_nested_sudo_when_setpriv_is_available(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="avian-frame-checkout-launcher-") as directory:
+    def test_checkout_launcher_blocks_nested_sudo_when_setpriv_is_available(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory(
+            prefix="avian-frame-checkout-launcher-"
+        ) as directory:
             root = Path(directory)
             root.chmod(0o755)
             frame = root / "frame"
@@ -739,7 +819,9 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
         "requires an explicitly enabled disposable root container",
     )
     def test_nonroot_installed_launcher_is_bound_to_persisted_owner(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="avian-frame-installed-launcher-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="avian-frame-installed-launcher-"
+        ) as directory:
             root = Path(directory)
             installed = self._installed_launcher_fixture(root, owner_uid=65534)
 
@@ -773,9 +855,12 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
     )
     def test_installed_launcher_rejects_writable_control_modes(self) -> None:
         for unsafe_mode in (0o775, 0o757, 0o111, 0o644):
-            with self.subTest(mode=oct(unsafe_mode)), tempfile.TemporaryDirectory(
-                prefix="avian-frame-installed-launcher-"
-            ) as directory:
+            with (
+                self.subTest(mode=oct(unsafe_mode)),
+                tempfile.TemporaryDirectory(
+                    prefix="avian-frame-installed-launcher-"
+                ) as directory,
+            ):
                 root = Path(directory)
                 installed = self._installed_launcher_fixture(root, owner_uid=65534)
                 control = (
@@ -800,7 +885,9 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
         "requires an explicitly enabled disposable root container",
     )
     def test_installed_launcher_rejects_control_not_owned_by_bound_user(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="avian-frame-installed-launcher-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="avian-frame-installed-launcher-"
+        ) as directory:
             root = Path(directory)
             installed = self._installed_launcher_fixture(
                 root, owner_uid=65534, control_uid=0
@@ -823,7 +910,9 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
         "requires root to exercise the checkout launcher guard",
     )
     def test_checkout_launcher_refuses_to_execute_control_as_root(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="avian-frame-checkout-launcher-") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="avian-frame-checkout-launcher-"
+        ) as directory:
             root = Path(directory)
             frame = root / "frame"
             vendor = frame / "vendor"
@@ -846,9 +935,13 @@ class FrameBundleRenderIntegrationTests(unittest.TestCase):
 
             self.assertNotEqual(completed.returncode, 0)
             self.assertEqual(completed.stdout, "")
-            self.assertIn("refusing to run the checkout launcher as root", completed.stderr)
+            self.assertIn(
+                "refusing to run the checkout launcher as root", completed.stderr
+            )
 
-    def test_modern_bundle_assets_endpoint_is_served_from_one_active_revision(self) -> None:
+    def test_modern_bundle_assets_endpoint_is_served_from_one_active_revision(
+        self,
+    ) -> None:
         payload = {
             "ok": True,
             "active": {

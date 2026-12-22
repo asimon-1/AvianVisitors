@@ -7,7 +7,6 @@ import tarfile
 import tempfile
 import unittest
 
-
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 REDACTOR = ROOT / "scripts" / "redact_diagnostics.py"
 
@@ -59,7 +58,7 @@ class DiagnosticRedactionTests(unittest.TestCase):
             "SITE_NAME='ordinary station'\n"
             "BIRDWEATHER_ENABLED=1\n"
             "export BIRDWEATHER_ID=station-token-123 # station note\n"
-            "GEMINI_API_KEY=\"gemini-secret-value\" # key note\n"
+            'GEMINI_API_KEY="gemini-secret-value" # key note\n'
             "ICE_PWD=shortpass\n"
             "# BIRDWEATHER_ID=documentation-example\n"
         )
@@ -70,7 +69,12 @@ class DiagnosticRedactionTests(unittest.TestCase):
         self.assertIn("GEMINI_API_KEY=[REDACTED]", output)
         self.assertIn("ICE_PWD=[REDACTED]", output)
         self.assertIn("# BIRDWEATHER_ID=[REDACTED]", output)
-        for secret in ("station-token-123", "gemini-secret-value", "shortpass", "documentation-example"):
+        for secret in (
+            "station-token-123",
+            "gemini-secret-value",
+            "shortpass",
+            "documentation-example",
+        ):
             self.assertNotIn(secret, output)
 
     def test_journal_redacts_current_and_historical_secret_contexts(self):
@@ -155,7 +159,9 @@ class DiagnosticRedactionTests(unittest.TestCase):
             for configs in ((current, checkout), (checkout, current)):
                 with self.subTest(configs=configs):
                     output = self.run_redactor(
-                        "journal", "current-secret-token current-secret-token-old-suffix\n", configs
+                        "journal",
+                        "current-secret-token current-secret-token-old-suffix\n",
+                        configs,
                     )
                     self.assertEqual(output, "[REDACTED] [REDACTED]\n")
 
@@ -168,7 +174,9 @@ class DiagnosticRedactionTests(unittest.TestCase):
             for extra in (checkout, current.with_name("missing.conf"), current.parent):
                 with self.subTest(extra=extra):
                     result = self.redactor_result(
-                        "journal", "current-secret-token ambiguous-old-secret\n", (current, extra)
+                        "journal",
+                        "current-secret-token ambiguous-old-secret\n",
+                        (current, extra),
                     )
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(result.stdout, "")
@@ -181,9 +189,24 @@ class DiagnosticRedactionTests(unittest.TestCase):
             current.write_text("RECS_DIR=/canonical/recordings\n")
             checkout.write_text("RECS_DIR=/stale/recordings\n")
             result = subprocess.run(
-                [sys.executable, str(REDACTOR), "--mode", "path", "--config", str(current),
-                 "--config", str(checkout), "--key", "RECS_DIR", "--home", directory],
-                capture_output=True, text=True, check=False, timeout=10,
+                [
+                    sys.executable,
+                    str(REDACTOR),
+                    "--mode",
+                    "path",
+                    "--config",
+                    str(current),
+                    "--config",
+                    str(checkout),
+                    "--key",
+                    "RECS_DIR",
+                    "--home",
+                    directory,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(result.stdout, "")
@@ -214,8 +237,15 @@ class DiagnosticRedactionTests(unittest.TestCase):
                 archive.write_bytes(b"prior archive")
                 result = subprocess.run(
                     ["bash", str(ROOT / "scripts/dump_logs.sh")],
-                    env={**os.environ, "HOME": str(home), "AVIAN_DIAGNOSTIC_CONFIG": str(canonical)},
-                    capture_output=True, text=True, check=False, timeout=10,
+                    env={
+                        **os.environ,
+                        "HOME": str(home),
+                        "AVIAN_DIAGNOSTIC_CONFIG": str(canonical),
+                    },
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=10,
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertNotIn("ambiguous-old-secret", result.stdout + result.stderr)
@@ -310,7 +340,7 @@ class DiagnosticRedactionTests(unittest.TestCase):
             inherited_refresh = "inherited-refresh-token"
             config = pathlib.Path(directory) / "system.conf"
             config.write_text(
-                f'export BIRDWEATHER_ID={current_token}\n'
+                f"export BIRDWEATHER_ID={current_token}\n"
                 'GEMINI_API_KEY="archive-gemini-secret"\n'
                 f'RECS_DIR="{recordings}"\n',
                 encoding="utf-8",
@@ -406,15 +436,24 @@ class DiagnosticRedactionTests(unittest.TestCase):
             self.assertIn('Environment="BIRDWEATHER_ID=[REDACTED]"', contents)
             self.assertIn("Environment=GEMINI_API_KEY=[REDACTED]", contents)
             self.assertIn("diagnostic-fixture.service", "\n".join(names))
-            self.assertTrue((stale / "old-install.log").is_file(), "ambiguous old directory is untouched")
-            self.assertTrue((stale / "birdnet.conf").is_file(), "migration owns old residue cleanup")
-            self.assertFalse(any(repo.glob(".avian-logs.*")), "private staging directory is cleaned")
+            self.assertTrue(
+                (stale / "old-install.log").is_file(),
+                "ambiguous old directory is untouched",
+            )
+            self.assertTrue(
+                (stale / "birdnet.conf").is_file(), "migration owns old residue cleanup"
+            )
+            self.assertFalse(
+                any(repo.glob(".avian-logs.*")), "private staging directory is cleaned"
+            )
 
     def test_obsolete_firstrun_copy_is_not_created_and_is_safely_removed(self):
         installer = (ROOT / "scripts" / "install_config.sh").read_text(encoding="utf-8")
         self.assertNotIn("firstrun.ini", installer)
-        security = (ROOT / "scripts" / "security_refresh.sh").read_text(encoding="utf-8")
-        self.assertIn('legacy_firstrun=$legacy_state_dir/firstrun.ini', security)
+        security = (ROOT / "scripts" / "security_refresh.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("legacy_firstrun=$legacy_state_dir/firstrun.ini", security)
         self.assertIn('remove_legacy_firstrun "$legacy_firstrun"', security)
         self.assertIn('remove_exact_legacy_file "$legacy_log_archive"', security)
         self.assertIn("legacy_log_config=$legacy_log_fd_path/birdnet.conf", security)

@@ -6,6 +6,7 @@ persisted during validation.  This secret-free stage verifies and copies those
 exact bytes, then decodes only the bounded preview subset to build public
 catalog previews.  It never opens the contributor ZIP or re-encodes an object.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -16,11 +17,10 @@ from pathlib import Path
 
 import bundle_canonical
 import bundle_inventory_commitment
-import bundle_validation_contract as manager
 import bundle_preview_geometry
 import bundle_submission_check
 import bundle_validate
-
+import bundle_validation_contract as manager
 
 FORMAT = "avian-visitors-publication-package"
 FORMAT_VERSION = 1
@@ -31,9 +31,12 @@ MAX_INDEX_BYTES = 1024 * 1024
 MAX_GEOMETRY_BYTES = 1024 * 1024
 MAX_PREVIEW_BYTES = manager.MAX_OBJECT_BYTES
 MAX_PREVIEWS = bundle_preview_geometry.MAX_EXAMPLES + 1
-MAX_PACKAGE_BYTES = bundle_validate.MAX_EXPANDED_BYTES + (
-    MAX_PREVIEWS * MAX_PREVIEW_BYTES
-) + MAX_GEOMETRY_BYTES + manager.MAX_MANIFEST_BYTES
+MAX_PACKAGE_BYTES = (
+    bundle_validate.MAX_EXPANDED_BYTES
+    + (MAX_PREVIEWS * MAX_PREVIEW_BYTES)
+    + MAX_GEOMETRY_BYTES
+    + manager.MAX_MANIFEST_BYTES
+)
 
 
 class PublicationPackageError(ValueError):
@@ -75,10 +78,18 @@ def read_json(path: Path, maximum: int, label: str) -> tuple[dict, bytes]:
 
 
 def checked_object(
-    root: Path, ordinal: int, claim: dict, item: object,
+    root: Path,
+    ordinal: int,
+    claim: dict,
+    item: object,
 ) -> tuple[dict[str, object], bytes]:
     if not isinstance(item, dict) or set(item) != {
-        "ordinal", "file", "sha256", "bytes", "width", "height"
+        "ordinal",
+        "file",
+        "sha256",
+        "bytes",
+        "width",
+        "height",
     }:
         raise PublicationPackageError("canonical object descriptor is invalid")
     if (
@@ -87,7 +98,9 @@ def checked_object(
         or item.get("sha256") != claim.get("sha256")
         or item.get("bytes") != claim.get("bytes")
     ):
-        raise PublicationPackageError("canonical object order does not match the manifest")
+        raise PublicationPackageError(
+            "canonical object order does not match the manifest"
+        )
     width = item.get("width")
     height = item.get("height")
     if (
@@ -117,14 +130,21 @@ def checked_object(
     if len(value) != size or sha256_bytes(value) != digest:
         raise PublicationPackageError("canonical object does not match its commitment")
     try:
-        actual_width, actual_height = bundle_canonical.validate_canonical_structure(value)
+        actual_width, actual_height = bundle_canonical.validate_canonical_structure(
+            value
+        )
     except bundle_canonical.CanonicalizationError as exc:
-        raise PublicationPackageError("canonical object is not a strict RGBA8 PNG") from exc
+        raise PublicationPackageError(
+            "canonical object is not a strict RGBA8 PNG"
+        ) from exc
     if (actual_width, actual_height) != (width, height):
         raise PublicationPackageError("canonical object dimensions do not match")
     return {
-        "file": item["file"], "sha256": digest, "bytes": size,
-        "width": width, "height": height,
+        "file": item["file"],
+        "sha256": digest,
+        "bytes": size,
+        "width": width,
+        "height": height,
     }, value
 
 
@@ -146,9 +166,13 @@ def materialize(
 
     index, _ = read_json(canonical_index_path, MAX_INDEX_BYTES, "canonical index")
     required_index = {
-        "schema_version", "canonicalization", "input_archive_sha256",
-        "input_manifest_sha256", "publish_manifest_sha256",
-        "object_inventory_sha256", "objects",
+        "schema_version",
+        "canonicalization",
+        "input_archive_sha256",
+        "input_manifest_sha256",
+        "publish_manifest_sha256",
+        "object_inventory_sha256",
+        "objects",
     }
     if set(index) != required_index or index.get("schema_version") != 1:
         raise PublicationPackageError("canonical index has an invalid shape")
@@ -160,14 +184,19 @@ def materialize(
         index.get("publish_manifest_sha256"),
         index.get("object_inventory_sha256"),
     )
-    if any(not isinstance(value, str) or not SHA256.fullmatch(value) for value in commitments):
+    if any(
+        not isinstance(value, str) or not SHA256.fullmatch(value)
+        for value in commitments
+    ):
         raise PublicationPackageError("canonical index commitment is invalid")
 
     manifest, manifest_raw = read_json(
         canonical_manifest_path, manager.MAX_MANIFEST_BYTES, "canonical manifest"
     )
     if sha256_bytes(manifest_raw) != index["publish_manifest_sha256"]:
-        raise PublicationPackageError("canonical manifest does not match its commitment")
+        raise PublicationPackageError(
+            "canonical manifest does not match its commitment"
+        )
     bundle_validate.reject_nested_public_overrides(manifest)
     bundle_validate.validate_review_metadata(manifest)
     pack_id = manifest.get("id")
@@ -176,16 +205,22 @@ def materialize(
         manifest, {"id": pack_id, "version": version}
     )
     if len(manifest_objects) > bundle_validate.MAX_HOSTED_OBJECTS:
-        raise PublicationPackageError("canonical manifest exceeds the hosted object limit")
+        raise PublicationPackageError(
+            "canonical manifest exceeds the hosted object limit"
+        )
     try:
         manifest_inventory = bundle_inventory_commitment.manifest_inventory(manifest)
     except bundle_inventory_commitment.InventoryCommitmentError as exc:
-        raise PublicationPackageError("canonical manifest inventory is invalid") from exc
+        raise PublicationPackageError(
+            "canonical manifest inventory is invalid"
+        ) from exc
 
     context, _ = read_json(context_path, MAX_CONTEXT_BYTES, "submission context")
     bundle_submission_check.check_manifest_claims(manifest, context)
     metadata = context.get("metadata")
-    cover_species = metadata.get("cover_species") if isinstance(metadata, dict) else None
+    cover_species = (
+        metadata.get("cover_species") if isinstance(metadata, dict) else None
+    )
     if not isinstance(cover_species, str):
         raise PublicationPackageError("submission cover species is missing")
 
@@ -201,7 +236,9 @@ def materialize(
     }
     actual_object_names = {path.name for path in canonical_objects.iterdir()}
     if actual_object_names != expected_object_names:
-        raise PublicationPackageError("canonical object directory has an unexpected inventory")
+        raise PublicationPackageError(
+            "canonical object directory has an unexpected inventory"
+        )
 
     canonical_inventory: list[dict[str, object]] = []
     canonical_by_file: dict[str, Path] = {}
@@ -212,7 +249,9 @@ def materialize(
         checked, value = checked_object(canonical_objects, ordinal, claim, item)
         digest = checked["sha256"]
         if digest in seen_digests:
-            raise PublicationPackageError("canonical index contains duplicate object bytes")
+            raise PublicationPackageError(
+                "canonical index contains duplicate object bytes"
+            )
         seen_digests.add(digest)
         canonical_inventory.append(checked)
         relative = f"objects/{digest}.png"
@@ -221,10 +260,14 @@ def materialize(
         object_entries.append(descriptor(relative, value))
         total_objects += len(value)
         if total_objects > bundle_validate.MAX_EXPANDED_BYTES:
-            raise PublicationPackageError("canonical objects exceed the aggregate byte limit")
+            raise PublicationPackageError(
+                "canonical objects exceed the aggregate byte limit"
+            )
 
     try:
-        inventory_sha = bundle_inventory_commitment.inventory_sha256(canonical_inventory)
+        inventory_sha = bundle_inventory_commitment.inventory_sha256(
+            canonical_inventory
+        )
     except bundle_inventory_commitment.InventoryCommitmentError as exc:
         raise PublicationPackageError("canonical inventory is invalid") from exc
     if inventory_sha != index["object_inventory_sha256"]:
@@ -254,8 +297,13 @@ def materialize(
     preview_entries: list[dict[str, object]] = []
     for digest in sorted(preview_renders):
         preview = preview_renders[digest]
-        if not 1 <= len(preview) <= MAX_PREVIEW_BYTES or sha256_bytes(preview) != digest:
-            raise PublicationPackageError("derived preview exceeds the publication limit")
+        if (
+            not 1 <= len(preview) <= MAX_PREVIEW_BYTES
+            or sha256_bytes(preview) != digest
+        ):
+            raise PublicationPackageError(
+                "derived preview exceeds the publication limit"
+            )
         relative = f"previews/{digest}.png"
         write_new(output, relative, preview)
         preview_entries.append(descriptor(relative, preview))
@@ -284,7 +332,9 @@ def materialize(
 
     total = sum(path.stat().st_size for path in output.rglob("*") if path.is_file())
     if total > MAX_PACKAGE_BYTES:
-        raise PublicationPackageError("publication package exceeds the total-size limit")
+        raise PublicationPackageError(
+            "publication package exceeds the total-size limit"
+        )
     return {
         "ok": True,
         "submission_id": submission_id,
@@ -309,8 +359,12 @@ def main() -> int:
     args = parser.parse_args()
     try:
         result = materialize(
-            args.canonical_index, args.canonical_manifest, args.canonical_objects,
-            args.context, args.output, args.submission_id,
+            args.canonical_index,
+            args.canonical_manifest,
+            args.canonical_objects,
+            args.context,
+            args.output,
+            args.submission_id,
         )
     except (
         PublicationPackageError,

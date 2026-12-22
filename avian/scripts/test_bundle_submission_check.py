@@ -16,8 +16,15 @@ def manifest() -> dict:
         "style": {"name": "Japanese woodblock"},
         "coverage": {"label": "Northern California", "region_codes": ["US-CA"]},
         "license": {"spdx": "CC-BY-4.0"},
-        "provenance": {"method": "generated", "model": "Example model", "review": "contributor-reviewed"},
-        "attribution": {"creator": "Bird Artist", "source_url": "https://example.com/birds"},
+        "provenance": {
+            "method": "generated",
+            "model": "Example model",
+            "review": "contributor-reviewed",
+        },
+        "attribution": {
+            "creator": "Bird Artist",
+            "source_url": "https://example.com/birds",
+        },
         "species": [{"scientific_name": "Turdus migratorius"}],
     }
 
@@ -30,8 +37,15 @@ def context() -> dict:
             "region_label": "Northern California",
             "region_codes": ["US-CA"],
             "license_spdx": "CC-BY-4.0",
-            "provenance": {"method": "generated", "model": "Example model", "review": "contributor-reviewed"},
-            "attribution": {"creator": "Bird Artist", "source_url": "https://example.com/birds"},
+            "provenance": {
+                "method": "generated",
+                "model": "Example model",
+                "review": "contributor-reviewed",
+            },
+            "attribution": {
+                "creator": "Bird Artist",
+                "source_url": "https://example.com/birds",
+            },
             "species_count": 1,
         }
     }
@@ -59,7 +73,9 @@ class SubmissionClaimTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             submitted = context()
             submitted["metadata"]["provenance"] = {
-                "method": "manual", "model": None, "review": "contributor-reviewed",
+                "method": "manual",
+                "model": None,
+                "review": "contributor-reviewed",
             }
             with self.assertRaisesRegex(claims.ClaimMismatch, "artwork method"):
                 claims.check_claims(self.archive(Path(name), manifest()), submitted)

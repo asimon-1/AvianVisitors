@@ -6,7 +6,6 @@ import posixpath
 import re
 import sys
 
-
 REDACTED = "[REDACTED]"
 SECRET_KEYS = (
     "BIRDWEATHER_ID",
@@ -27,26 +26,18 @@ SECRET_KEYS = (
     "AUTHORIZATION",
 )
 _KEYS = "|".join(re.escape(key) for key in sorted(SECRET_KEYS, key=len, reverse=True))
-_CONFIG_ASSIGNMENT = re.compile(
-    rf"^(?P<prefix>\s*(?:export\s+)?(?P<key>{_KEYS})\s*=)"
-)
+_CONFIG_ASSIGNMENT = re.compile(rf"^(?P<prefix>\s*(?:export\s+)?(?P<key>{_KEYS})\s*=)")
 _COMMENTED_CONFIG_ASSIGNMENT = re.compile(
     rf"^(?P<prefix>\s*#\s*(?:export\s+)?(?P<key>{_KEYS})\s*=)"
 )
-_JOURNAL_ASSIGNMENT = re.compile(
-    rf"(?<![A-Za-z0-9_])(?P<prefix>(?P<key>{_KEYS})\s*=)"
-)
-_BIRDWEATHER_PATH = re.compile(
-    r"(?P<prefix>/api/v1/stations/)[^/?#\s'\"]+"
-)
+_JOURNAL_ASSIGNMENT = re.compile(rf"(?<![A-Za-z0-9_])(?P<prefix>(?P<key>{_KEYS})\s*=)")
+_BIRDWEATHER_PATH = re.compile(r"(?P<prefix>/api/v1/stations/)[^/?#\s'\"]+")
 _URL_USERINFO = re.compile(
     r"(?P<prefix>\b(?:https?|rtsp|rtsps|icecast)://)[^/@\s]+@",
     re.IGNORECASE,
 )
 
-_UNQUOTED_SECRET_VALUE = re.compile(
-    r"([^\s#'\"`$\\(){};|&<>]*)(?:\s+#.*)?"
-)
+_UNQUOTED_SECRET_VALUE = re.compile(r"([^\s#'\"`$\\(){};|&<>]*)(?:\s+#.*)?")
 
 
 def _parse_secret_value(raw):
@@ -154,9 +145,7 @@ def _parse_path_value(raw):
 
 
 def load_config_path(config_text, key, home):
-    assignment = re.compile(
-        rf"^\s*(?:export\s+)?{re.escape(key)}\s*=\s*(?P<value>.*)$"
-    )
+    assignment = re.compile(rf"^\s*(?:export\s+)?{re.escape(key)}\s*=\s*(?P<value>.*)$")
     configured = None
     quote = ""
     for line in config_text.splitlines():
@@ -198,9 +187,7 @@ def load_config_path(config_text, key, home):
 
 def load_secret_values(config_text):
     values = set()
-    assignment = re.compile(
-        rf"^\s*(?:export\s+)?(?P<key>{_KEYS})\s*=\s*(?P<value>.*)$"
-    )
+    assignment = re.compile(rf"^\s*(?:export\s+)?(?P<key>{_KEYS})\s*=\s*(?P<value>.*)$")
     for line in config_text.splitlines():
         match = assignment.match(line)
         if match is None:
@@ -240,7 +227,9 @@ def main():
     args = parser.parse_args()
     if args.mode == "path":
         if len(args.config) != 1 or args.key != "RECS_DIR" or not args.home:
-            parser.error("one --config, --key RECS_DIR, and --home are required for path mode")
+            parser.error(
+                "one --config, --key RECS_DIR, and --home are required for path mode"
+            )
         if (
             len(args.home) > 4096
             or not args.home.startswith("/")
@@ -251,7 +240,9 @@ def main():
             parser.error("--home must be a safe absolute path")
         try:
             with open(args.config[0], encoding="utf-8", errors="replace") as handle:
-                path = load_config_path(handle.read(), args.key, posixpath.normpath(args.home))
+                path = load_config_path(
+                    handle.read(), args.key, posixpath.normpath(args.home)
+                )
         except (OSError, ValueError) as error:
             parser.error(str(error))
         sys.stdout.write(path)

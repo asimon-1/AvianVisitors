@@ -13,7 +13,6 @@ import textwrap
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 VALIDATE = ROOT / ".github" / "workflows" / "validate-bundle.yml"
 PUBLISH = ROOT / ".github" / "workflows" / "publish-bundle.yml"
@@ -54,8 +53,12 @@ def local_import_closure(entry: Path) -> set[str]:
                 imported = [node.module]
             else:
                 imported = []
-            if any(name.split(".", 1)[0] in {"importlib", "runpy"} for name in imported):
-                raise AssertionError(f"dynamic import module is forbidden in {path.name}")
+            if any(
+                name.split(".", 1)[0] in {"importlib", "runpy"} for name in imported
+            ):
+                raise AssertionError(
+                    f"dynamic import module is forbidden in {path.name}"
+                )
             if isinstance(node, ast.Call) and (
                 (
                     isinstance(node.func, ast.Name)
@@ -86,22 +89,30 @@ class BundleWorkflowSecurityTests(unittest.TestCase):
         cls.prepare = section(cls.publication, "  prepare:", "  confirm:")
         cls.publication_failure = section(cls.publication, "  report_failure:")
 
-    def test_raw_validation_input_is_never_an_actions_artifact_or_secret_job_input(self):
+    def test_raw_validation_input_is_never_an_actions_artifact_or_secret_job_input(
+        self,
+    ):
         self.assertNotIn("bundle-quarantine-", self.validation)
         self.assertIn("bundle-submission.zip", self.validate)
         self.assertNotIn("bundle-submission.zip", self.validation_failure)
         self.assertNotIn("actions/upload-artifact", self.validation)
         self.assertNotIn("actions/download-artifact", self.validation)
 
-    def test_validation_decoder_process_is_secret_free_networkless_and_unprivileged(self):
+    def test_validation_decoder_process_is_secret_free_networkless_and_unprivileged(
+        self,
+    ):
         decoder = self.validate.split(
             "Validate and canonicalize without credentials or network", 1
         )[1].split("# The decoder process has exited", 1)[0]
         self.assertNotIn("secrets.", decoder)
         self.assertNotIn("VALIDATION_KEY", decoder)
         self.assertNotIn("OPENAI_API_KEY", decoder)
-        self.assertIn("--net --pid --fork --kill-child --mount-proc -- setpriv", decoder)
-        self.assertIn("--reuid=nobody --regid=nogroup --clear-groups --no-new-privs", decoder)
+        self.assertIn(
+            "--net --pid --fork --kill-child --mount-proc -- setpriv", decoder
+        )
+        self.assertIn(
+            "--reuid=nobody --regid=nogroup --clear-groups --no-new-privs", decoder
+        )
         self.assertIn("env -i", decoder)
         self.assertIn("chgrp -R nogroup quarantine-input", decoder)
         self.assertIn("chmod 0750 quarantine-input", decoder)
@@ -111,10 +122,13 @@ class BundleWorkflowSecurityTests(unittest.TestCase):
             "decoder-source/", 1
         )[0]
         installed = set(re.findall(r"avian/scripts/([a-z_]+\.py)", install))
-        local_modules = local_import_closure(ROOT / "avian/scripts/bundle_review_package.py")
-        self.assertEqual(installed, {"bundle_review_package.py"} | {
-            f"{name}.py" for name in local_modules
-        })
+        local_modules = local_import_closure(
+            ROOT / "avian/scripts/bundle_review_package.py"
+        )
+        self.assertEqual(
+            installed,
+            {"bundle_review_package.py"} | {f"{name}.py" for name in local_modules},
+        )
         self.assertEqual(len(installed), 9)
         self.assertIn("bundle_http.py", installed)
         self.assertIn("bundle_preview_geometry.py", installed)
@@ -126,9 +140,9 @@ class BundleWorkflowSecurityTests(unittest.TestCase):
         self.assertIn("persist-credentials: false", self.validate)
 
     def test_openai_job_is_canonical_only_and_decoder_free(self):
-        openai_step = self.validate.split("Run safety gate and advisory review", 1)[1].split(
-            "Upload private review imagery", 1
-        )[0]
+        openai_step = self.validate.split("Run safety gate and advisory review", 1)[
+            1
+        ].split("Upload private review imagery", 1)[0]
         self.assertIn("OPENAI_API_KEY", openai_step)
         self.assertNotIn("bundle-submission.zip", openai_step)
         self.assertNotIn("pip install", openai_step)
@@ -140,12 +154,22 @@ class BundleWorkflowSecurityTests(unittest.TestCase):
         self.assertIn("with bundle_http.urlopen(request, timeout=90)", source)
         self.assertNotIn("urllib.request.urlopen(request", source)
         tree = ast.parse(AI_REVIEW.read_text(encoding="utf-8"))
-        top_imports = [node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))]
-        self.assertFalse(any(
-            (isinstance(node, ast.ImportFrom) and (node.module or "").startswith("PIL"))
-            or (isinstance(node, ast.Import) and any(alias.name.startswith("PIL") for alias in node.names))
-            for node in top_imports
-        ))
+        top_imports = [
+            node for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
+        ]
+        self.assertFalse(
+            any(
+                (
+                    isinstance(node, ast.ImportFrom)
+                    and (node.module or "").startswith("PIL")
+                )
+                or (
+                    isinstance(node, ast.Import)
+                    and any(alias.name.startswith("PIL") for alias in node.names)
+                )
+                for node in top_imports
+            )
+        )
 
     def test_every_credential_client_uses_shared_reject_all_redirect_transport(self):
         helper = HTTP.read_text(encoding="utf-8")
@@ -191,14 +215,16 @@ class BundleWorkflowSecurityTests(unittest.TestCase):
         self.assertEqual(
             self.validate.count("if: steps.sanitize.outputs.valid == 'true'"), 3
         )
-        report_step = self.validate.split("Build bounded validation report", 1)[1].split(
-            "Report bounded result", 1
-        )[0]
+        report_step = self.validate.split("Build bounded validation report", 1)[
+            1
+        ].split("Report bounded result", 1)[0]
         self.assertIn("jq -e '.ok == true' validation.json", report_step)
         self.assertIn("--validation validation.json > report.json", report_step)
         self.assertNotIn("secrets.", report_step)
 
-    def test_publication_raw_input_is_never_an_actions_artifact_or_publish_key_input(self):
+    def test_publication_raw_input_is_never_an_actions_artifact_or_publish_key_input(
+        self,
+    ):
         self.assertNotIn("bundle-submission.zip", self.publication)
         self.assertIn("/canonical-index", self.prepare)
         self.assertIn("/canonical-manifest", self.prepare)
@@ -209,7 +235,8 @@ class BundleWorkflowSecurityTests(unittest.TestCase):
 
     def test_publication_fetch_uses_attempt_bound_canonical_read_authority(self):
         fetch = section(
-            self.prepare, "      - name: Fetch immutable moderated canonical inputs\n",
+            self.prepare,
+            "      - name: Fetch immutable moderated canonical inputs\n",
             "\n      # This process gets no secret or network.",
         )
         environment, commands = fetch.split("        run: |\n", 1)
@@ -227,22 +254,33 @@ class BundleWorkflowSecurityTests(unittest.TestCase):
         self.assertIsNotNone(jq, "workflow execution test requires jq")
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / "fixture-index.json").write_text(json.dumps({
-                "schema_version": 1,
-                "canonicalization": "rgba-png-zero-transparent-v1",
-                "input_archive_sha256": "a" * 64,
-                "input_manifest_sha256": "b" * 64,
-                "publish_manifest_sha256": "c" * 64,
-                "object_inventory_sha256": "d" * 64,
-                "objects": [{
-                    "ordinal": 0, "file": "illustrations/test-bird.png",
-                    "sha256": "e" * 64, "bytes": 1, "width": 1, "height": 1,
-                }],
-            }))
+            (root / "fixture-index.json").write_text(
+                json.dumps(
+                    {
+                        "schema_version": 1,
+                        "canonicalization": "rgba-png-zero-transparent-v1",
+                        "input_archive_sha256": "a" * 64,
+                        "input_manifest_sha256": "b" * 64,
+                        "publish_manifest_sha256": "c" * 64,
+                        "object_inventory_sha256": "d" * 64,
+                        "objects": [
+                            {
+                                "ordinal": 0,
+                                "file": "illustrations/test-bird.png",
+                                "sha256": "e" * 64,
+                                "bytes": 1,
+                                "width": 1,
+                                "height": 1,
+                            }
+                        ],
+                    }
+                )
+            )
             # Only the network boundary is replaced; Bash, jq, the object loop,
             # output paths, chmod, headers and URLs all come from the workflow.
             stub = root / "record_curl.py"
-            stub.write_text(textwrap.dedent("""\
+            stub.write_text(
+                textwrap.dedent("""\
                 import json
                 import sys
                 from pathlib import Path
@@ -253,35 +291,55 @@ class BundleWorkflowSecurityTests(unittest.TestCase):
                 raw = (Path("fixture-index.json").read_bytes()
                        if target.name == "canonical-index.json" else b"fixture")
                 target.write_bytes(raw)
-                """))
+                """)
+            )
             shell = (
                 "set -euo pipefail\n"
-                f"curl() {{ {shlex.quote(sys.executable)} {shlex.quote(str(stub))} \"$@\"; }}\n"
+                f'curl() {{ {shlex.quote(sys.executable)} {shlex.quote(str(stub))} "$@"; }}\n'
                 + textwrap.dedent(commands)
             )
             result = subprocess.run(
-                ["/bin/bash", "--noprofile", "--norc"], input=shell,
-                cwd=root, text=True, capture_output=True, timeout=30,
-                env={"PATH": f"{Path(jq).parent}:/usr/bin:/bin",
-                     **{key: values[value] for key, value in bindings}},
+                ["/bin/bash", "--noprofile", "--norc"],
+                input=shell,
+                cwd=root,
+                text=True,
+                capture_output=True,
+                timeout=30,
+                env={
+                    "PATH": f"{Path(jq).parent}:/usr/bin:/bin",
+                    **{key: values[value] for key, value in bindings},
+                },
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            requests = [json.loads(line) for line in
-                        (root / "requests.jsonl").read_text().splitlines()]
+            requests = [
+                json.loads(line)
+                for line in (root / "requests.jsonl").read_text().splitlines()
+            ]
             self.assertEqual(len(requests), 4)
             for arguments in requests:
                 with self.subTest(url=arguments[-1]):
-                    headers = [arguments[index + 1] for index, value in
-                               enumerate(arguments) if value == "--header"]
-                    self.assertEqual(headers, [
-                        "X-Bundle-Canonical-Read-Key: test-canonical-read-only",
-                        "X-Bundle-Publication-Attempt: " + "P" * 32,
-                    ])
+                    headers = [
+                        arguments[index + 1]
+                        for index, value in enumerate(arguments)
+                        if value == "--header"
+                    ]
+                    self.assertEqual(
+                        headers,
+                        [
+                            "X-Bundle-Canonical-Read-Key: test-canonical-read-only",
+                            "X-Bundle-Publication-Attempt: " + "P" * 32,
+                        ],
+                    )
             prefix = "https://avianvisitors.com/api/bundles/publication/publicationtestid000001"
-            self.assertEqual([arguments[-1] for arguments in requests], [
-                f"{prefix}/canonical-index", f"{prefix}/canonical-manifest",
-                f"{prefix}/context", f"{prefix}/canonical-objects/0",
-            ])
+            self.assertEqual(
+                [arguments[-1] for arguments in requests],
+                [
+                    f"{prefix}/canonical-index",
+                    f"{prefix}/canonical-manifest",
+                    f"{prefix}/context",
+                    f"{prefix}/canonical-objects/0",
+                ],
+            )
 
     def test_publication_workflow_never_receives_validator_authority(self):
         self.assertNotIn("BUNDLE_VALIDATION_KEY", self.publication)
@@ -296,7 +354,9 @@ class BundleWorkflowSecurityTests(unittest.TestCase):
         self.assertNotIn("VALIDATION_KEY", decoder)
         self.assertNotIn("BUNDLE_PUBLISH_KEY", decoder)
         self.assertIn("unshare --net", decoder)
-        self.assertIn("--reuid=nobody --regid=nogroup --clear-groups --no-new-privs", decoder)
+        self.assertIn(
+            "--reuid=nobody --regid=nogroup --clear-groups --no-new-privs", decoder
+        )
         self.assertIn("env -i", decoder)
         self.assertIn("chgrp -R nogroup publication-input", decoder)
         self.assertIn("chmod 0750 publication-input", decoder)
@@ -312,11 +372,11 @@ class BundleWorkflowSecurityTests(unittest.TestCase):
         upload = self.prepare.split("Upload immutable public bytes", 1)[1]
         self.assertIn("BUNDLE_PUBLISH_KEY", upload)
         self.assertIn("publication_attempt:", self.publication)
-        fetch = self.prepare.split("Fetch immutable moderated canonical inputs", 1)[1].split(
-            "Materialize persisted canonical package", 1
-        )[0]
+        fetch = self.prepare.split("Fetch immutable moderated canonical inputs", 1)[
+            1
+        ].split("Materialize persisted canonical package", 1)[0]
         self.assertGreaterEqual(fetch.count("X-Bundle-Publication-Attempt"), 4)
-        self.assertIn("--attempt \"$PUBLICATION_ATTEMPT\"", upload)
+        self.assertIn('--attempt "$PUBLICATION_ATTEMPT"', upload)
         self.assertIn("X-Bundle-Publication-Attempt", self.publication_failure)
         source = PUBLISHER.read_text(encoding="utf-8")
         tree = ast.parse(source)

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Resolve year-round expected birds with the station's local BirdNET model."""
+
 from __future__ import annotations
 
 import argparse
@@ -19,7 +20,15 @@ MODEL_FILES = {
 }
 LABEL_FILE = "BirdNET_GLOBAL_6K_V2.4_Model_FP16_Labels.txt"
 SCIENTIFIC_NAME = re.compile(r"[A-Z][A-Za-z-]{1,39}(?: [a-z][A-Za-z-]{1,39}){1,3}")
-NONBIRD_LABELS = {"Dog", "Engine", "Environmental", "Fireworks", "Gun", "Noise", "Siren"}
+NONBIRD_LABELS = {
+    "Dog",
+    "Engine",
+    "Environmental",
+    "Fireworks",
+    "Gun",
+    "Noise",
+    "Siren",
+}
 
 
 class SpeciesError(ValueError):
@@ -56,6 +65,7 @@ def _load_runtime():
     os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
     try:
         import numpy as np
+
         try:
             from tflite_runtime.interpreter import Interpreter
         except ImportError:
@@ -63,9 +73,12 @@ def _load_runtime():
                 from ai_edge_litert.interpreter import Interpreter
             except ImportError:
                 from tensorflow import lite
+
                 Interpreter = lite.Interpreter
     except ImportError as error:
-        raise SpeciesError("a local TensorFlow Lite runtime and numpy are required") from error
+        raise SpeciesError(
+            "a local TensorFlow Lite runtime and numpy are required"
+        ) from error
     return np, Interpreter
 
 
@@ -84,7 +97,11 @@ def annual_species(
     latitude = _number(latitude, "latitude", -90, 90)
     longitude = _number(longitude, "longitude", -180, 180)
     threshold = _number(threshold, "threshold", 0, 1)
-    if isinstance(model_version, bool) or not isinstance(model_version, int) or model_version not in MODEL_FILES:
+    if (
+        isinstance(model_version, bool)
+        or not isinstance(model_version, int)
+        or model_version not in MODEL_FILES
+    ):
         raise SpeciesError("model version must be 1 or 2")
     model_dir = Path(model_dir)
     if not model_dir.is_absolute() or not model_dir.is_dir() or model_dir.is_symlink():
@@ -101,7 +118,9 @@ def annual_species(
     seen: set[str] = set()
     for label in labels:
         name = label.split("_", 1)[0].strip()
-        if name in seen or (name not in NONBIRD_LABELS and SCIENTIFIC_NAME.fullmatch(name) is None):
+        if name in seen or (
+            name not in NONBIRD_LABELS and SCIENTIFIC_NAME.fullmatch(name) is None
+        ):
             raise SpeciesError("model labels contain an invalid or repeated species")
         seen.add(name)
         names.append(None if name in NONBIRD_LABELS else name)
@@ -114,7 +133,8 @@ def annual_species(
             inputs = interpreter.get_input_details()
             outputs = interpreter.get_output_details()
             if (
-                len(inputs) != 1 or len(outputs) != 1
+                len(inputs) != 1
+                or len(outputs) != 1
                 or tuple(inputs[0]["shape"]) != (1, 3)
                 or tuple(outputs[0]["shape"]) != (1, len(names))
                 or inputs[0]["dtype"] != np.float32
@@ -132,16 +152,26 @@ def annual_species(
                     or scores.shape != (1, len(names))
                     or scores.dtype != np.float32
                     or not np.isfinite(scores).all()
-                    or (scores < 0).any() or (scores > 1).any()
+                    or (scores < 0).any()
+                    or (scores > 1).any()
                 ):
                     raise SpeciesError("metadata model returned invalid frequencies")
                 selected.update(
-                    name for name, score in zip(names, scores[0])
+                    name
+                    for name, score in zip(names, scores[0])
                     if name is not None and score >= threshold
                 )
     except SpeciesError:
         raise
-    except (ImportError, OSError, ValueError, RuntimeError, KeyError, TypeError, IndexError) as error:
+    except (
+        ImportError,
+        OSError,
+        ValueError,
+        RuntimeError,
+        KeyError,
+        TypeError,
+        IndexError,
+    ) as error:
         raise SpeciesError("local metadata model inference failed") from error
 
     basis = {
@@ -154,9 +184,14 @@ def annual_species(
         "labels_sha256": hashlib.sha256(labels_raw).hexdigest(),
         "weeks": list(range(1, 49)),
     }
-    digest = hashlib.sha256(json.dumps(
-        basis, sort_keys=True, separators=(",", ":"), allow_nan=False,
-    ).encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(
+        json.dumps(
+            basis,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        ).encode("utf-8")
+    ).hexdigest()
     return {"schema_version": 1, "species": sorted(selected), "basis_sha256": digest}
 
 
@@ -170,7 +205,11 @@ def main() -> int:
     args = parser.parse_args()
     try:
         result = annual_species(
-            args.latitude, args.longitude, args.model_dir, args.model_version, args.threshold,
+            args.latitude,
+            args.longitude,
+            args.model_dir,
+            args.model_version,
+            args.threshold,
         )
     except SpeciesError as error:
         print(f"bundle-species: {error}", file=sys.stderr)

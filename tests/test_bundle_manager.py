@@ -17,7 +17,6 @@ from unittest import mock
 
 from PIL import Image
 
-
 ROOT = Path(__file__).resolve().parents[1]
 MANAGER_PATH = ROOT / "avian" / "scripts" / "bundle_manager.py"
 SPEC = importlib.util.spec_from_file_location("avian_bundle_manager", MANAGER_PATH)
@@ -37,15 +36,16 @@ def png_bytes(color: tuple[int, int, int, int]) -> bytes:
 
 
 class BundleCliBoundaryTests(unittest.TestCase):
-    def run_use(self, environment: dict[str, str], effective_uid: int) -> tuple[int, str]:
+    def run_use(
+        self, environment: dict[str, str], effective_uid: int
+    ) -> tuple[int, str]:
         arguments = ["avian-bundle-control", "use", "qa-bundle"]
-        with mock.patch.object(sys, "argv", arguments), mock.patch.dict(
-            os.environ, environment, clear=True
-        ), mock.patch.object(
-            bundle_manager.os, "geteuid", return_value=effective_uid
-        ), mock.patch(
-            "sys.stderr", new_callable=StringIO
-        ) as stderr:
+        with (
+            mock.patch.object(sys, "argv", arguments),
+            mock.patch.dict(os.environ, environment, clear=True),
+            mock.patch.object(bundle_manager.os, "geteuid", return_value=effective_uid),
+            mock.patch("sys.stderr", new_callable=StringIO) as stderr,
+        ):
             result = bundle_manager.main()
         return result, stderr.getvalue()
 
@@ -217,7 +217,8 @@ class BundleValidationTests(unittest.TestCase):
         ):
             with self.subTest(invalid=value):
                 self.assert_bundle_error(
-                    "invalid_version", lambda value=value: bundle_manager.checked_version(value)
+                    "invalid_version",
+                    lambda value=value: bundle_manager.checked_version(value),
                 )
 
     def test_semver_precedence_is_numeric_and_ignores_build_metadata(self) -> None:
@@ -238,7 +239,9 @@ class BundleValidationTests(unittest.TestCase):
                 "1.10.0+build.2",
             )
         ]
-        with mock.patch.object(bundle_manager, "installed_records", return_value=records):
+        with mock.patch.object(
+            bundle_manager, "installed_records", return_value=records
+        ):
             selected = bundle_manager.current_install("test-pack")
             exact = bundle_manager.current_install("test-pack", "1.9.0")
         assert selected is not None and exact is not None
@@ -251,9 +254,16 @@ class BundleValidationTests(unittest.TestCase):
         value["license"] = {"spdx": "LicenseRef-NoC-US", "file": "LICENSES/NoC-US.txt"}
         bird = value["species"][0]
         original = bird["poses"][0]
-        bird["poses"] = [{**original, "id": f"variant-{n}",
-                          "file": bundle_manager.pose_path(bird["scientific_name"], f"variant-{n}")}
-                         for n in range(1, 33)]
+        bird["poses"] = [
+            {
+                **original,
+                "id": f"variant-{n}",
+                "file": bundle_manager.pose_path(
+                    bird["scientific_name"], f"variant-{n}"
+                ),
+            }
+            for n in range(1, 33)
+        ]
         checked = bundle_manager.validate_manifest(value)
         self.assertEqual(checked["pose_count"], 32)
         self.assertEqual(checked["format_version"], 2)
@@ -267,7 +277,9 @@ class BundleValidationTests(unittest.TestCase):
             bundle_manager.validate_manifest(value)
 
     def test_manifest_is_normalized_and_verifies_against_catalog(self) -> None:
-        manifest = bundle_manager.validate_manifest(copy.deepcopy(self.fixture.manifest))
+        manifest = bundle_manager.validate_manifest(
+            copy.deepcopy(self.fixture.manifest)
+        )
         catalog = bundle_manager.validate_catalog(copy.deepcopy(self.fixture.catalog))
         self.assertEqual(manifest["species_count"], 1)
         self.assertEqual(manifest["pose_count"], 2)
@@ -278,7 +290,9 @@ class BundleValidationTests(unittest.TestCase):
 
     def test_hosted_contract_does_not_replace_station_manifest_api(self) -> None:
         self.assertEqual(bundle_manager.validate_manifest.__code__.co_argcount, 1)
-        manifest = bundle_manager.validate_manifest(copy.deepcopy(self.fixture.manifest))
+        manifest = bundle_manager.validate_manifest(
+            copy.deepcopy(self.fixture.manifest)
+        )
         self.assertIsInstance(manifest, dict)
         self.assertEqual(manifest["id"], self.fixture.pack_id)
         self.assertEqual(manifest["pose_count"], 2)
@@ -295,8 +309,7 @@ class BundleValidationTests(unittest.TestCase):
         catalog["packs"][0]["license"] = "CC-BY-NC-SA-4.0"
         catalog["packs"][0]["manifest"] = {
             "url": (
-                "https://avianvisitors.com/api/bundles/manifests/"
-                f"{manifest_hash}.json"
+                f"https://avianvisitors.com/api/bundles/manifests/{manifest_hash}.json"
             ),
             "sha256": manifest_hash,
             "bytes": len(manifest_raw),
@@ -327,16 +340,23 @@ class BundleValidationTests(unittest.TestCase):
             "https://avianvisitors.com/api/bundles/manifests/"
             "9d071dba2ef81084d483374a13c852785faa64898b9db461e7b28abb4c7d426b.json",
             self.fixture.pack["manifest"]["url"] + "?download=1",
-            "https://example.com/api/bundles/manifests/" + self.fixture.manifest_hash + ".json",
+            "https://example.com/api/bundles/manifests/"
+            + self.fixture.manifest_hash
+            + ".json",
             " " + self.fixture.pack_id,
         )
         for selector in rejected:
             with self.subTest(selector=selector):
                 with self.assertRaises(bundle_manager.BundleError) as raised:
                     bundle_manager.resolve_use_selector(catalog, selector)
-                self.assertIn(raised.exception.code, {"invalid_selector", "invalid_url", "unknown_bundle"})
+                self.assertIn(
+                    raised.exception.code,
+                    {"invalid_selector", "invalid_url", "unknown_bundle"},
+                )
 
-    def test_manifest_strips_published_license_member_metadata_without_interpreting_its_path(self) -> None:
+    def test_manifest_strips_published_license_member_metadata_without_interpreting_its_path(
+        self,
+    ) -> None:
         for license_file in (
             "manifest.json",
             "README.md",
@@ -361,7 +381,9 @@ class BundleValidationTests(unittest.TestCase):
                     {"spdx": "CC-BY-4.0"},
                 )
 
-    def test_manifest_license_requires_spdx_and_rejects_truthy_non_text_or_extra_fields(self) -> None:
+    def test_manifest_license_requires_spdx_and_rejects_truthy_non_text_or_extra_fields(
+        self,
+    ) -> None:
         cases = []
         missing_spdx = copy.deepcopy(self.fixture.manifest)
         missing_spdx["license"] = {"file": "LICENSES/CC-BY-4.0.txt"}
@@ -387,7 +409,9 @@ class BundleValidationTests(unittest.TestCase):
                     code, lambda value=value: bundle_manager.validate_manifest(value)
                 )
 
-    def test_manifest_normalizes_optional_description_and_empty_source_variants(self) -> None:
+    def test_manifest_normalizes_optional_description_and_empty_source_variants(
+        self,
+    ) -> None:
         for source_variant in (None, "", mock.sentinel.missing):
             value = copy.deepcopy(self.fixture.manifest)
             del value["description"]
@@ -398,7 +422,9 @@ class BundleValidationTests(unittest.TestCase):
             manifest_raw = bundle_manager.canonical_json(value)
             manifest_hash = sha256(manifest_raw)
             catalog = copy.deepcopy(self.fixture.catalog)
-            catalog["packs"][0]["description"] = bundle_manager.DEFAULT_COMMUNITY_DESCRIPTION
+            catalog["packs"][0]["description"] = (
+                bundle_manager.DEFAULT_COMMUNITY_DESCRIPTION
+            )
             catalog["packs"][0]["manifest"] = {
                 "url": (
                     "https://avianvisitors.com/api/bundles/manifests/"
@@ -411,7 +437,10 @@ class BundleValidationTests(unittest.TestCase):
             with self.subTest(source_variant=source_variant):
                 manifest = bundle_manager.validate_manifest(value)
                 pack = bundle_manager.validate_catalog(catalog)["packs"][0]
-                self.assertEqual(manifest["description"], bundle_manager.DEFAULT_COMMUNITY_DESCRIPTION)
+                self.assertEqual(
+                    manifest["description"],
+                    bundle_manager.DEFAULT_COMMUNITY_DESCRIPTION,
+                )
                 self.assertEqual(manifest["attribution"]["source_url"], "")
                 bundle_manager.verify_catalog_manifest(pack, manifest, manifest_hash)
 
@@ -423,11 +452,12 @@ class BundleValidationTests(unittest.TestCase):
         manifest_hash = sha256(manifest_raw)
         catalog = copy.deepcopy(self.fixture.catalog)
         catalog["packs"][0]["description"] = value["description"]
-        catalog["packs"][0]["previews"][0]["common_name"] = value["species"][0]["common_name"]
+        catalog["packs"][0]["previews"][0]["common_name"] = value["species"][0][
+            "common_name"
+        ]
         catalog["packs"][0]["manifest"] = {
             "url": (
-                "https://avianvisitors.com/api/bundles/manifests/"
-                f"{manifest_hash}.json"
+                f"https://avianvisitors.com/api/bundles/manifests/{manifest_hash}.json"
             ),
             "sha256": manifest_hash,
             "bytes": len(manifest_raw),
@@ -447,22 +477,34 @@ class BundleValidationTests(unittest.TestCase):
         manifest_description = copy.deepcopy(self.fixture.manifest)
         manifest_description["description"] = None
         cases.append(
-            ("manifest description", lambda: bundle_manager.validate_manifest(manifest_description))
+            (
+                "manifest description",
+                lambda: bundle_manager.validate_manifest(manifest_description),
+            )
         )
         manifest_common_name = copy.deepcopy(self.fixture.manifest)
         manifest_common_name["species"][0]["common_name"] = None
         cases.append(
-            ("manifest common name", lambda: bundle_manager.validate_manifest(manifest_common_name))
+            (
+                "manifest common name",
+                lambda: bundle_manager.validate_manifest(manifest_common_name),
+            )
         )
         catalog_description = copy.deepcopy(self.fixture.catalog)
         catalog_description["packs"][0]["description"] = None
         cases.append(
-            ("catalog description", lambda: bundle_manager.validate_catalog(catalog_description))
+            (
+                "catalog description",
+                lambda: bundle_manager.validate_catalog(catalog_description),
+            )
         )
         catalog_common_name = copy.deepcopy(self.fixture.catalog)
         catalog_common_name["packs"][0]["previews"][0]["common_name"] = None
         cases.append(
-            ("catalog common name", lambda: bundle_manager.validate_catalog(catalog_common_name))
+            (
+                "catalog common name",
+                lambda: bundle_manager.validate_catalog(catalog_common_name),
+            )
         )
         for name, callback in cases:
             with self.subTest(name=name):
@@ -476,11 +518,12 @@ class BundleValidationTests(unittest.TestCase):
         manifest_hash = sha256(manifest_raw)
         catalog = copy.deepcopy(self.fixture.catalog)
         catalog["packs"][0]["description"] = value["description"]
-        catalog["packs"][0]["previews"][0]["common_name"] = value["species"][0]["common_name"]
+        catalog["packs"][0]["previews"][0]["common_name"] = value["species"][0][
+            "common_name"
+        ]
         catalog["packs"][0]["manifest"] = {
             "url": (
-                "https://avianvisitors.com/api/bundles/manifests/"
-                f"{manifest_hash}.json"
+                f"https://avianvisitors.com/api/bundles/manifests/{manifest_hash}.json"
             ),
             "sha256": manifest_hash,
             "bytes": len(manifest_raw),
@@ -490,9 +533,13 @@ class BundleValidationTests(unittest.TestCase):
         pack = bundle_manager.validate_catalog(catalog)["packs"][0]
 
         self.assertEqual(manifest["description"], value["description"])
-        self.assertEqual(manifest["species"][0]["common_name"], value["species"][0]["common_name"])
+        self.assertEqual(
+            manifest["species"][0]["common_name"], value["species"][0]["common_name"]
+        )
         self.assertEqual(pack["description"], value["description"])
-        self.assertEqual(pack["previews"][0]["common_name"], value["species"][0]["common_name"])
+        self.assertEqual(
+            pack["previews"][0]["common_name"], value["species"][0]["common_name"]
+        )
         bundle_manager.verify_catalog_manifest(pack, manifest, manifest_hash)
 
         claimed = copy.deepcopy(self.fixture.manifest)
@@ -507,8 +554,12 @@ class BundleValidationTests(unittest.TestCase):
         manifest = bundle_manager.validate_manifest(value)
         self.assertEqual(manifest["species"][0]["common_name"], "")
 
-    def test_manifest_catalog_and_preview_accept_the_full_scientific_name_grammar(self) -> None:
-        scientific_name = "A" + "a" * 39 + " " + "b" * 40 + " " + "c" * 40 + " " + "d" * 40
+    def test_manifest_catalog_and_preview_accept_the_full_scientific_name_grammar(
+        self,
+    ) -> None:
+        scientific_name = (
+            "A" + "a" * 39 + " " + "b" * 40 + " " + "c" * 40 + " " + "d" * 40
+        )
         self.assertEqual(len(scientific_name), bundle_manager.SCI_NAME_MAX)
         value = copy.deepcopy(self.fixture.manifest)
         value["species"][0]["scientific_name"] = scientific_name
@@ -520,8 +571,7 @@ class BundleValidationTests(unittest.TestCase):
         catalog["packs"][0]["species"] = [scientific_name]
         catalog["packs"][0]["manifest"] = {
             "url": (
-                "https://avianvisitors.com/api/bundles/manifests/"
-                f"{manifest_hash}.json"
+                f"https://avianvisitors.com/api/bundles/manifests/{manifest_hash}.json"
             ),
             "sha256": manifest_hash,
             "bytes": len(manifest_raw),
@@ -548,7 +598,9 @@ class BundleValidationTests(unittest.TestCase):
 
         manifest = bundle_manager.validate_manifest(value)
 
-        self.assertEqual(bundle_manager.scientific_slug(scientific_name), "branta-canadensis")
+        self.assertEqual(
+            bundle_manager.scientific_slug(scientific_name), "branta-canadensis"
+        )
         self.assertEqual(
             [pose["file"] for pose in manifest["species"][0]["poses"]],
             [
@@ -562,7 +614,9 @@ class BundleValidationTests(unittest.TestCase):
         first = value["species"][0]
         first["scientific_name"] = "Foo bar-baz"
         for pose in first["poses"]:
-            pose["file"] = bundle_manager.pose_path(first["scientific_name"], pose["id"])
+            pose["file"] = bundle_manager.pose_path(
+                first["scientific_name"], pose["id"]
+            )
         second = copy.deepcopy(first)
         second["scientific_name"] = "Foo bar baz"
         value["species"].append(second)
@@ -570,7 +624,9 @@ class BundleValidationTests(unittest.TestCase):
             "invalid_species", lambda: bundle_manager.validate_manifest(value)
         )
 
-    def test_selection_catalog_with_empty_region_codes_matches_its_manifest(self) -> None:
+    def test_selection_catalog_with_empty_region_codes_matches_its_manifest(
+        self,
+    ) -> None:
         value = copy.deepcopy(self.fixture.manifest)
         value["coverage"] = {
             "type": "selection",
@@ -586,8 +642,7 @@ class BundleValidationTests(unittest.TestCase):
         }
         catalog["packs"][0]["manifest"] = {
             "url": (
-                "https://avianvisitors.com/api/bundles/manifests/"
-                f"{manifest_hash}.json"
+                f"https://avianvisitors.com/api/bundles/manifests/{manifest_hash}.json"
             ),
             "sha256": manifest_hash,
             "bytes": len(manifest_raw),
@@ -601,7 +656,9 @@ class BundleValidationTests(unittest.TestCase):
         self.assertEqual(pack["coverage"]["region_codes"], [])
         bundle_manager.verify_catalog_manifest(pack, manifest, manifest_hash)
 
-    def test_global_manifest_may_omit_region_codes_but_catalog_materializes_them(self) -> None:
+    def test_global_manifest_may_omit_region_codes_but_catalog_materializes_them(
+        self,
+    ) -> None:
         value = copy.deepcopy(self.fixture.manifest)
         value["coverage"] = {"type": "global", "label": "Worldwide"}
         manifest_raw = bundle_manager.canonical_json(value)
@@ -614,8 +671,7 @@ class BundleValidationTests(unittest.TestCase):
         }
         catalog["packs"][0]["manifest"] = {
             "url": (
-                "https://avianvisitors.com/api/bundles/manifests/"
-                f"{manifest_hash}.json"
+                f"https://avianvisitors.com/api/bundles/manifests/{manifest_hash}.json"
             ),
             "sha256": manifest_hash,
             "bytes": len(manifest_raw),
@@ -636,7 +692,9 @@ class BundleValidationTests(unittest.TestCase):
         output = BytesIO()
         image.save(output, format="PNG", optimize=False)
 
-        dimensions, mask = bundle_manager.local_mask_geometry(output.getvalue(), "thin-bird")
+        dimensions, mask = bundle_manager.local_mask_geometry(
+            output.getvalue(), "thin-bird"
+        )
 
         self.assertEqual(dimensions, [1, 560])
         self.assertGreaterEqual(mask["w"], 1)
@@ -655,7 +713,9 @@ class BundleValidationTests(unittest.TestCase):
         cases = []
         regional_without_codes = copy.deepcopy(self.fixture.manifest)
         del regional_without_codes["coverage"]["region_codes"]
-        cases.append(("region without codes", regional_without_codes, "invalid_coverage"))
+        cases.append(
+            ("region without codes", regional_without_codes, "invalid_coverage")
+        )
         global_with_codes = copy.deepcopy(self.fixture.manifest)
         global_with_codes["coverage"]["type"] = "global"
         cases.append(("global with codes", global_with_codes, "invalid_coverage"))
@@ -664,7 +724,9 @@ class BundleValidationTests(unittest.TestCase):
             "method": "generated",
             "review": "contributor-reviewed",
         }
-        cases.append(("generated without model", generated_without_model, "invalid_provenance"))
+        cases.append(
+            ("generated without model", generated_without_model, "invalid_provenance")
+        )
         mixed_without_model = copy.deepcopy(self.fixture.manifest)
         mixed_without_model["provenance"] = {
             "method": "mixed",
@@ -673,11 +735,17 @@ class BundleValidationTests(unittest.TestCase):
         cases.append(("mixed without model", mixed_without_model, "invalid_provenance"))
         for name, value, code in cases:
             with self.subTest(name=name):
-                self.assert_bundle_error(code, lambda value=value: bundle_manager.validate_manifest(value))
+                self.assert_bundle_error(
+                    code, lambda value=value: bundle_manager.validate_manifest(value)
+                )
 
-    def test_manifest_accepts_safe_external_attribution_without_granting_download_authority(self) -> None:
+    def test_manifest_accepts_safe_external_attribution_without_granting_download_authority(
+        self,
+    ) -> None:
         manifest = copy.deepcopy(self.fixture.manifest)
-        manifest["attribution"]["source_url"] = "https://artist.example:8443/portfolio/birds?set=west#credits"
+        manifest["attribution"]["source_url"] = (
+            "https://artist.example:8443/portfolio/birds?set=west#credits"
+        )
         validated = bundle_manager.validate_manifest(manifest)
         self.assertEqual(
             validated["attribution"]["source_url"],
@@ -705,7 +773,10 @@ class BundleValidationTests(unittest.TestCase):
             rejected["attribution"]["source_url"] = source_url
             with self.subTest(source_url=source_url):
                 self.assert_bundle_error(
-                    "invalid_url", lambda rejected=rejected: bundle_manager.validate_manifest(rejected)
+                    "invalid_url",
+                    lambda rejected=rejected: bundle_manager.validate_manifest(
+                        rejected
+                    ),
                 )
 
     def test_manifest_rejects_noncanonical_paths_hashes_and_sizes(self) -> None:
@@ -727,19 +798,27 @@ class BundleValidationTests(unittest.TestCase):
             ("extra field", extra_field, "invalid_fields"),
         ):
             with self.subTest(name=name):
-                self.assert_bundle_error(code, lambda value=value: bundle_manager.validate_manifest(value))
+                self.assert_bundle_error(
+                    code, lambda value=value: bundle_manager.validate_manifest(value)
+                )
 
     def test_catalog_rejects_untrusted_urls_and_bad_integrity_metadata(self) -> None:
         object_host = copy.deepcopy(self.fixture.catalog)
         object_host["object_base_url"] = "https://attacker.example/objects/"
         retired_object_host = copy.deepcopy(self.fixture.catalog)
-        retired_object_host["object_base_url"] = "https://bundles.avianvisitors.com/v1/objects/sha256/"
+        retired_object_host["object_base_url"] = (
+            "https://bundles.avianvisitors.com/v1/objects/sha256/"
+        )
         noncanonical_object_path = copy.deepcopy(self.fixture.catalog)
-        noncanonical_object_path["object_base_url"] = "https://avianvisitors.com/v1/objects/sha256/"
+        noncanonical_object_path["object_base_url"] = (
+            "https://avianvisitors.com/v1/objects/sha256/"
+        )
         object_query = copy.deepcopy(self.fixture.catalog)
         object_query["object_base_url"] += "?token=secret"
         manifest_scheme = copy.deepcopy(self.fixture.catalog)
-        manifest_scheme["packs"][0]["manifest"]["url"] = "http://bundles.avianvisitors.com/x"
+        manifest_scheme["packs"][0]["manifest"]["url"] = (
+            "http://bundles.avianvisitors.com/x"
+        )
         wrong_manifest_path = copy.deepcopy(self.fixture.catalog)
         wrong_manifest_path["packs"][0]["manifest"]["url"] = (
             "https://avianvisitors.com/api/bundles/manifests/" + "0" * 64 + ".json"
@@ -765,7 +844,9 @@ class BundleValidationTests(unittest.TestCase):
             ("global coverage with codes", global_with_codes, "invalid_coverage"),
         ):
             with self.subTest(name=name):
-                self.assert_bundle_error(code, lambda value=value: bundle_manager.validate_catalog(value))
+                self.assert_bundle_error(
+                    code, lambda value=value: bundle_manager.validate_catalog(value)
+                )
 
     def test_checked_url_wraps_malformed_ports_as_a_bounded_bundle_error(self) -> None:
         for value in (
@@ -823,8 +904,12 @@ class BundleValidationTests(unittest.TestCase):
         )
 
     def test_catalog_manifest_cross_checks_identity_coverage_and_previews(self) -> None:
-        manifest = bundle_manager.validate_manifest(copy.deepcopy(self.fixture.manifest))
-        catalog_pack = bundle_manager.validate_catalog(copy.deepcopy(self.fixture.catalog))["packs"][0]
+        manifest = bundle_manager.validate_manifest(
+            copy.deepcopy(self.fixture.manifest)
+        )
+        catalog_pack = bundle_manager.validate_catalog(
+            copy.deepcopy(self.fixture.catalog)
+        )["packs"][0]
         mismatches = []
         wrong_identity = copy.deepcopy(catalog_pack)
         wrong_identity["version"] = "1.2.4"
@@ -837,7 +922,9 @@ class BundleValidationTests(unittest.TestCase):
         mismatches.append(("preview", wrong_preview, "preview_mismatch"))
         missing_preview_name = copy.deepcopy(catalog_pack)
         missing_preview_name["previews"][0]["common_name"] = ""
-        mismatches.append(("missing preview common name", missing_preview_name, "preview_mismatch"))
+        mismatches.append(
+            ("missing preview common name", missing_preview_name, "preview_mismatch")
+        )
         wrong_size = copy.deepcopy(catalog_pack)
         wrong_size["archive_bytes"] += 1
         mismatches.append(("size", wrong_size, "size_mismatch"))
@@ -858,8 +945,7 @@ class BundleValidationTests(unittest.TestCase):
         named_preview = copy.deepcopy(catalog_pack)
         named_preview["manifest"] = {
             "url": (
-                "https://avianvisitors.com/api/bundles/manifests/"
-                f"{unnamed_hash}.json"
+                f"https://avianvisitors.com/api/bundles/manifests/{unnamed_hash}.json"
             ),
             "sha256": unnamed_hash,
             "bytes": len(unnamed_raw),
@@ -882,7 +968,9 @@ class BundleLifecycleTests(unittest.TestCase):
         self.catalog_path = self.base / "catalog.json"
         self.lock_path = self.base / "bundle.lock"
         self.fixture.publish(self.publication)
-        self.catalog_path.write_bytes(bundle_manager.canonical_json(self.fixture.catalog))
+        self.catalog_path.write_bytes(
+            bundle_manager.canonical_json(self.fixture.catalog)
+        )
         self.environment = mock.patch.dict(
             os.environ,
             {
@@ -922,7 +1010,9 @@ class BundleLifecycleTests(unittest.TestCase):
 
     def install_fixture(self, job_id: str = "a" * 32) -> dict[str, object]:
         bundle_manager.initialize()
-        bundle_manager.atomic_json(self.root / "job.json", self.queued_install_job(job_id))
+        bundle_manager.atomic_json(
+            self.root / "job.json", self.queued_install_job(job_id)
+        )
         bundle_manager.run_job(job_id)
         return bundle_manager.load_state()["active"]
 
@@ -937,8 +1027,17 @@ class BundleLifecycleTests(unittest.TestCase):
     def test_v2_install_keeps_eleventh_choice_and_runtime_geometry(self) -> None:
         bird = self.fixture.manifest["species"][0]
         raw = self.fixture.images["perched"]
-        bird["poses"] = [{"id": f"variant-{n}", "file": bundle_manager.pose_path(bird["scientific_name"], f"variant-{n}"),
-                          "sha256": sha256(raw), "bytes": len(raw)} for n in range(1, 12)]
+        bird["poses"] = [
+            {
+                "id": f"variant-{n}",
+                "file": bundle_manager.pose_path(
+                    bird["scientific_name"], f"variant-{n}"
+                ),
+                "sha256": sha256(raw),
+                "bytes": len(raw),
+            }
+            for n in range(1, 12)
+        ]
         self.fixture.manifest["format_version"] = 2
         self.fixture.manifest["license"] = {"spdx": "LicenseRef-NoC-US"}
         self.fixture.manifest_raw = bundle_manager.canonical_json(self.fixture.manifest)
@@ -946,17 +1045,33 @@ class BundleLifecycleTests(unittest.TestCase):
         pack = self.fixture.pack
         pack["license"] = "LicenseRef-NoC-US"
         pack["archive_bytes"] = len(raw) * 11
-        pack["manifest"] = {"url": bundle_manager.MANIFEST_BASE_URL + self.fixture.manifest_hash + ".json",
-                            "sha256": self.fixture.manifest_hash, "bytes": len(self.fixture.manifest_raw)}
+        pack["manifest"] = {
+            "url": bundle_manager.MANIFEST_BASE_URL
+            + self.fixture.manifest_hash
+            + ".json",
+            "sha256": self.fixture.manifest_hash,
+            "bytes": len(self.fixture.manifest_raw),
+        }
         pack["previews"][0]["pose"] = "variant-1"
         self.fixture.publish(self.publication)
-        self.catalog_path.write_bytes(bundle_manager.canonical_json(self.fixture.catalog))
+        self.catalog_path.write_bytes(
+            bundle_manager.canonical_json(self.fixture.catalog)
+        )
         reference = self.install_fixture()
         self.assertEqual(bundle_manager.load_job()["state"], "complete")
         index = bundle_manager.validate_runtime_reference(reference)
-        self.assertEqual(len(index["assets"][bundle_manager.scientific_slug(bird["scientific_name"])]), 11)
-        dims = json.loads((bundle_manager.pack_directory(reference) / "dims.json").read_text())
-        self.assertIn(bundle_manager.scientific_slug(bird["scientific_name"]) + "-11", dims)
+        self.assertEqual(
+            len(
+                index["assets"][bundle_manager.scientific_slug(bird["scientific_name"])]
+            ),
+            11,
+        )
+        dims = json.loads(
+            (bundle_manager.pack_directory(reference) / "dims.json").read_text()
+        )
+        self.assertIn(
+            bundle_manager.scientific_slug(bird["scientific_name"]) + "-11", dims
+        )
 
     def test_install_activate_preview_rollback_reactivate_and_remove(self) -> None:
         initialized = bundle_manager.initialize()
@@ -1005,7 +1120,9 @@ class BundleLifecycleTests(unittest.TestCase):
             )
             restored = bundle_manager.rollback_active()
             self.assertEqual(restored, bundle_manager.builtin_ref())
-            self.assertEqual(bundle_manager.load_state()["active"], bundle_manager.builtin_ref())
+            self.assertEqual(
+                bundle_manager.load_state()["active"], bundle_manager.builtin_ref()
+            )
 
         reactivated = bundle_manager.activate_pack(
             self.fixture.pack_id, bundle_manager.load_catalog()
@@ -1018,7 +1135,9 @@ class BundleLifecycleTests(unittest.TestCase):
         self.assertIsNone(final_state["previous"])
         self.assertFalse((self.root / "packs" / self.fixture.pack_id).exists())
         for raw in self.fixture.images.values():
-            self.assertFalse(bundle_manager.object_store_path(self.root, sha256(raw)).exists())
+            self.assertFalse(
+                bundle_manager.object_store_path(self.root, sha256(raw)).exists()
+            )
 
     def test_use_refreshes_installs_activates_and_is_idempotent(self) -> None:
         bundle_manager.initialize()
@@ -1030,11 +1149,16 @@ class BundleLifecycleTests(unittest.TestCase):
             workers.append(worker)
             return worker
 
-        with mock.patch.object(
-            bundle_manager,
-            "refresh_catalog",
-            side_effect=bundle_manager.load_catalog,
-        ), mock.patch.object(bundle_manager.subprocess, "Popen", side_effect=tracked_popen):
+        with (
+            mock.patch.object(
+                bundle_manager,
+                "refresh_catalog",
+                side_effect=bundle_manager.load_catalog,
+            ),
+            mock.patch.object(
+                bundle_manager.subprocess, "Popen", side_effect=tracked_popen
+            ),
+        ):
             result = bundle_manager.use_selector(self.fixture.pack["manifest"]["url"])
         for worker in workers:
             worker.wait(timeout=5)
@@ -1045,17 +1169,24 @@ class BundleLifecycleTests(unittest.TestCase):
             self.fixture.manifest_hash,
         )
 
-        with mock.patch.object(
-            bundle_manager,
-            "refresh_catalog",
-            side_effect=bundle_manager.load_catalog,
-        ), mock.patch.object(bundle_manager, "enqueue") as enqueue:
+        with (
+            mock.patch.object(
+                bundle_manager,
+                "refresh_catalog",
+                side_effect=bundle_manager.load_catalog,
+            ),
+            mock.patch.object(bundle_manager, "enqueue") as enqueue,
+        ):
             repeated = bundle_manager.use_selector(self.fixture.pack_id)
         self.assertFalse(repeated["changed"])
         enqueue.assert_not_called()
 
-    def test_full_length_scientific_name_installs_loads_and_activates_with_canonical_slugs(self) -> None:
-        scientific_name = "A" + "a" * 39 + " " + "b" * 40 + " " + "c" * 40 + " " + "d" * 40
+    def test_full_length_scientific_name_installs_loads_and_activates_with_canonical_slugs(
+        self,
+    ) -> None:
+        scientific_name = (
+            "A" + "a" * 39 + " " + "b" * 40 + " " + "c" * 40 + " " + "d" * 40
+        )
         self.assertEqual(len(scientific_name), bundle_manager.SCI_NAME_MAX)
         species_slug = bundle_manager.scientific_slug(scientific_name)
         flight_slug = bundle_manager.pose_slug(scientific_name, "flight")
@@ -1089,7 +1220,9 @@ class BundleLifecycleTests(unittest.TestCase):
             "bytes": len(self.fixture.manifest_raw),
         }
         self.fixture.publish(self.publication)
-        self.catalog_path.write_bytes(bundle_manager.canonical_json(self.fixture.catalog))
+        self.catalog_path.write_bytes(
+            bundle_manager.canonical_json(self.fixture.catalog)
+        )
 
         reference = self.install_fixture("aa" * 16)
         installed = bundle_manager.pack_directory(reference)
@@ -1104,14 +1237,18 @@ class BundleLifecycleTests(unittest.TestCase):
             {species_slug, flight_slug},
         )
         self.assertEqual(bundle_manager.load_state()["active"], reference)
-        installed_record = bundle_manager.validate_installed_pack(reference, verify_hashes=True)
+        installed_record = bundle_manager.validate_installed_pack(
+            reference, verify_hashes=True
+        )
         self.assertEqual(installed_record["coverage"]["region_codes"], [])
         self.assertEqual(
             bundle_manager.validate_runtime_reference(reference)["revision"],
             reference["revision"],
         )
 
-    def test_install_keeps_source_attribution_and_license_file_out_of_download_authority(self) -> None:
+    def test_install_keeps_source_attribution_and_license_file_out_of_download_authority(
+        self,
+    ) -> None:
         self.fixture.manifest["license"] = {
             "file": self.fixture.manifest["species"][0]["poses"][0]["file"],
             "spdx": "CC-BY-NC-SA-4.0",
@@ -1129,7 +1266,9 @@ class BundleLifecycleTests(unittest.TestCase):
             "sha256": self.fixture.manifest_hash,
             "bytes": len(self.fixture.manifest_raw),
         }
-        self.catalog_path.write_bytes(bundle_manager.canonical_json(self.fixture.catalog))
+        self.catalog_path.write_bytes(
+            bundle_manager.canonical_json(self.fixture.catalog)
+        )
 
         manifest_url = self.fixture.pack["manifest"]["url"]
         object_payloads = {
@@ -1150,9 +1289,12 @@ class BundleLifecycleTests(unittest.TestCase):
             )
             return raw
 
-        with mock.patch.dict(os.environ, {"AVIAN_BUNDLE_DEV_ROOT": ""}), mock.patch.object(
-            bundle_manager, "download_https", side_effect=download
-        ) as fetched:
+        with (
+            mock.patch.dict(os.environ, {"AVIAN_BUNDLE_DEV_ROOT": ""}),
+            mock.patch.object(
+                bundle_manager, "download_https", side_effect=download
+            ) as fetched,
+        ):
             self.install_fixture("ab" * 16)
 
         self.assertEqual(
@@ -1179,7 +1321,9 @@ class BundleLifecycleTests(unittest.TestCase):
         self.assertEqual(installed_manifest["attribution"]["source_url"], source_url)
 
     def test_inspection_worker_accepts_the_full_flight_slug_label_only(self) -> None:
-        scientific_name = "A" + "a" * 39 + " " + "b" * 40 + " " + "c" * 40 + " " + "d" * 40
+        scientific_name = (
+            "A" + "a" * 39 + " " + "b" * 40 + " " + "c" * 40 + " " + "d" * 40
+        )
         label = bundle_manager.pose_slug(scientific_name, "flight")
         raw = self.fixture.images["flight"]
         stdin = mock.Mock(buffer=BytesIO(raw))
@@ -1191,7 +1335,9 @@ class BundleLifecycleTests(unittest.TestCase):
             bundle_manager.inspect_png_command(label + "xx")
         self.assertEqual(raised.exception.code, "invalid_text")
 
-    def assert_gc_preserves_active_objects_with_damaged_file(self, filename: str) -> None:
+    def assert_gc_preserves_active_objects_with_damaged_file(
+        self, filename: str
+    ) -> None:
         reference = self.install_fixture("c" * 32)
         installed = bundle_manager.pack_directory(reference)
         (installed / filename).write_text("{}\n", encoding="utf-8")
@@ -1205,13 +1351,19 @@ class BundleLifecycleTests(unittest.TestCase):
         bundle_manager.safe_directory(unrelated, create=True)
         bundle_manager.remove_pack("community-unrelated")
 
-        self.assertEqual(bundle_manager.load_state()["active"]["id"], self.fixture.pack_id)
+        self.assertEqual(
+            bundle_manager.load_state()["active"]["id"], self.fixture.pack_id
+        )
         for raw in self.fixture.images.values():
             stored = bundle_manager.object_store_path(self.root, sha256(raw))
-            self.assertTrue(stored.is_file(), f"active object was collected after {filename} damage")
+            self.assertTrue(
+                stored.is_file(), f"active object was collected after {filename} damage"
+            )
             self.assertEqual(stored.read_bytes(), raw)
 
-    def test_gc_preserves_active_objects_when_manifest_metadata_is_damaged(self) -> None:
+    def test_gc_preserves_active_objects_when_manifest_metadata_is_damaged(
+        self,
+    ) -> None:
         self.assert_gc_preserves_active_objects_with_damaged_file("manifest.json")
 
     def test_gc_preserves_active_objects_when_install_metadata_is_damaged(self) -> None:
@@ -1272,10 +1424,15 @@ class BundleLifecycleTests(unittest.TestCase):
         self.assertEqual(record["name"], self.fixture.manifest["name"])
         self.assertEqual(record["coverage"], self.fixture.manifest["coverage"])
         self.assertEqual(record["style"], self.fixture.manifest["style"])
-        self.assertEqual(record["archive_bytes"], sum(len(raw) for raw in self.fixture.images.values()))
+        self.assertEqual(
+            record["archive_bytes"],
+            sum(len(raw) for raw in self.fixture.images.values()),
+        )
         self.assertEqual(bundle_manager.load_state()["active"], reference)
 
-    def test_reinstall_repairs_from_meta_when_index_and_manifest_are_unreadable(self) -> None:
+    def test_reinstall_repairs_from_meta_when_index_and_manifest_are_unreadable(
+        self,
+    ) -> None:
         reference = self.install_fixture("6" * 32)
         installed = bundle_manager.pack_directory(reference)
         (installed / "index.json").write_text("{}\n", encoding="utf-8")
@@ -1327,13 +1484,17 @@ class BundleLifecycleTests(unittest.TestCase):
         self.stage_job(job_id)
         catalog = bundle_manager.load_catalog()
         failure = bundle_manager.BundleError("forced exchange failure", "repair_failed")
-        with mock.patch.object(bundle_manager, "exchange_directories", side_effect=failure):
-            with self.assertRaises(bundle_manager.BundleError) as raised:
-                bundle_manager.install_pack(
-                    catalog,
-                    bundle_manager.catalog_pack(catalog, self.fixture.pack_id),
-                    job_id,
-                )
+        with (
+            mock.patch.object(
+                bundle_manager, "exchange_directories", side_effect=failure
+            ),
+            self.assertRaises(bundle_manager.BundleError) as raised,
+        ):
+            bundle_manager.install_pack(
+                catalog,
+                bundle_manager.catalog_pack(catalog, self.fixture.pack_id),
+                job_id,
+            )
 
         self.assertEqual(raised.exception.code, "repair_failed")
         self.assertEqual(
@@ -1360,20 +1521,26 @@ class BundleLifecycleTests(unittest.TestCase):
             if directory is None:
                 live_calls += 1
             if directory is None and live_calls == 2:
-                raise bundle_manager.BundleError("forced post-swap failure", "invalid_install")
-            return real_validate(candidate, verify_hashes=verify_hashes, directory=directory)
-
-        with mock.patch.object(
-            bundle_manager,
-            "validate_installed_pack",
-            side_effect=fail_new_pack,
-        ):
-            with self.assertRaises(bundle_manager.BundleError) as raised:
-                bundle_manager.install_pack(
-                    catalog,
-                    bundle_manager.catalog_pack(catalog, self.fixture.pack_id),
-                    job_id,
+                raise bundle_manager.BundleError(
+                    "forced post-swap failure", "invalid_install"
                 )
+            return real_validate(
+                candidate, verify_hashes=verify_hashes, directory=directory
+            )
+
+        with (
+            mock.patch.object(
+                bundle_manager,
+                "validate_installed_pack",
+                side_effect=fail_new_pack,
+            ),
+            self.assertRaises(bundle_manager.BundleError) as raised,
+        ):
+            bundle_manager.install_pack(
+                catalog,
+                bundle_manager.catalog_pack(catalog, self.fixture.pack_id),
+                job_id,
+            )
 
         self.assertEqual(raised.exception.code, "invalid_install")
         self.assertEqual(calls, 3)
@@ -1401,17 +1568,19 @@ class BundleLifecycleTests(unittest.TestCase):
                 raise OSError("forced parent fsync failure")
             return real_fsync(path)
 
-        with mock.patch.object(
-            bundle_manager,
-            "fsync_directory",
-            side_effect=fail_first_exchange_parent,
+        with (
+            mock.patch.object(
+                bundle_manager,
+                "fsync_directory",
+                side_effect=fail_first_exchange_parent,
+            ),
+            self.assertRaises(bundle_manager.BundleError) as raised,
         ):
-            with self.assertRaises(bundle_manager.BundleError) as raised:
-                bundle_manager.install_pack(
-                    catalog,
-                    bundle_manager.catalog_pack(catalog, self.fixture.pack_id),
-                    job_id,
-                )
+            bundle_manager.install_pack(
+                catalog,
+                bundle_manager.catalog_pack(catalog, self.fixture.pack_id),
+                job_id,
+            )
 
         self.assertEqual(raised.exception.code, "repair_failed")
         self.assertTrue(failed)
@@ -1500,18 +1669,23 @@ class BundleLifecycleTests(unittest.TestCase):
             [],
         )
 
-    def test_install_rejects_object_store_quota_before_downloading_objects(self) -> None:
+    def test_install_rejects_object_store_quota_before_downloading_objects(
+        self,
+    ) -> None:
         bundle_manager.initialize()
         job_id = "c1" * 16
         self.stage_job(job_id)
         catalog = bundle_manager.load_catalog()
         pack = bundle_manager.catalog_pack(catalog, self.fixture.pack_id)
 
-        with mock.patch.object(
-            bundle_manager,
-            "object_store_inventory",
-            return_value={"f" * 64: bundle_manager.OBJECT_STORE_MAX},
-        ), mock.patch.object(bundle_manager, "fetch_object") as fetch:
+        with (
+            mock.patch.object(
+                bundle_manager,
+                "object_store_inventory",
+                return_value={"f" * 64: bundle_manager.OBJECT_STORE_MAX},
+            ),
+            mock.patch.object(bundle_manager, "fetch_object") as fetch,
+        ):
             with self.assertRaises(bundle_manager.BundleError) as raised:
                 bundle_manager.install_pack(catalog, pack, job_id)
 
@@ -1526,13 +1700,16 @@ class BundleLifecycleTests(unittest.TestCase):
         pack = bundle_manager.catalog_pack(catalog, self.fixture.pack_id)
         required = sum(len(raw) for raw in self.fixture.images.values())
 
-        with mock.patch.object(
-            bundle_manager.shutil,
-            "disk_usage",
-            return_value=mock.Mock(
-                free=required + bundle_manager.FREE_SPACE_RESERVE - 1
+        with (
+            mock.patch.object(
+                bundle_manager.shutil,
+                "disk_usage",
+                return_value=mock.Mock(
+                    free=required + bundle_manager.FREE_SPACE_RESERVE - 1
+                ),
             ),
-        ), mock.patch.object(bundle_manager, "fetch_object") as fetch:
+            mock.patch.object(bundle_manager, "fetch_object") as fetch,
+        ):
             with self.assertRaises(bundle_manager.BundleError) as raised:
                 bundle_manager.install_pack(catalog, pack, job_id)
 
@@ -1558,13 +1735,15 @@ class BundleLifecycleTests(unittest.TestCase):
             mock.Mock(free=len(raw) + bundle_manager.FREE_SPACE_RESERVE - 1),
         ]
 
-        with mock.patch.object(
-            bundle_manager.shutil,
-            "disk_usage",
-            side_effect=free_space,
+        with (
+            mock.patch.object(
+                bundle_manager.shutil,
+                "disk_usage",
+                side_effect=free_space,
+            ),
+            self.assertRaises(bundle_manager.BundleError) as raised,
         ):
-            with self.assertRaises(bundle_manager.BundleError) as raised:
-                bundle_manager.install_pack(catalog, pack, job_id)
+            bundle_manager.install_pack(catalog, pack, job_id)
 
         self.assertEqual(raised.exception.code, "storage_full")
         self.assertEqual(stored.read_bytes(), corrupt)
@@ -1572,7 +1751,9 @@ class BundleLifecycleTests(unittest.TestCase):
     def test_failed_install_collects_partially_downloaded_objects(self) -> None:
         bundle_manager.initialize()
         job_id = "c4" * 16
-        bundle_manager.atomic_json(self.root / "job.json", self.queued_install_job(job_id))
+        bundle_manager.atomic_json(
+            self.root / "job.json", self.queued_install_job(job_id)
+        )
         perched = self.fixture.images["perched"]
         perched_digest = sha256(perched)
         flight_digest = sha256(self.fixture.images["flight"])
@@ -1588,13 +1769,15 @@ class BundleLifecycleTests(unittest.TestCase):
                 raise bundle_manager.BundleError("forced object failure", "object_hash")
             return original_fetch(catalog, digest, expected_size)
 
-        with mock.patch.object(
-            bundle_manager,
-            "fetch_object",
-            side_effect=fail_second_object,
+        with (
+            mock.patch.object(
+                bundle_manager,
+                "fetch_object",
+                side_effect=fail_second_object,
+            ),
+            self.assertRaises(bundle_manager.BundleError) as raised,
         ):
-            with self.assertRaises(bundle_manager.BundleError) as raised:
-                bundle_manager.run_job(job_id)
+            bundle_manager.run_job(job_id)
 
         self.assertEqual(raised.exception.code, "object_hash")
         self.assertTrue(saw_partial_object)
@@ -1602,7 +1785,9 @@ class BundleLifecycleTests(unittest.TestCase):
             list((self.root / "objects" / "sha256").rglob("*.png")),
             [],
         )
-        self.assertEqual(bundle_manager.load_state()["active"], bundle_manager.builtin_ref())
+        self.assertEqual(
+            bundle_manager.load_state()["active"], bundle_manager.builtin_ref()
+        )
         job = bundle_manager.load_job()
         assert job is not None
         self.assertEqual(job["state"], "failed")
@@ -1624,7 +1809,9 @@ class BundleLifecycleTests(unittest.TestCase):
         }
         self.fixture.pack["archive_bytes"] = len(self.fixture.images["perched"])
         self.fixture.publish(self.publication)
-        self.catalog_path.write_bytes(bundle_manager.canonical_json(self.fixture.catalog))
+        self.catalog_path.write_bytes(
+            bundle_manager.canonical_json(self.fixture.catalog)
+        )
 
         self.install_fixture("d" * 32)
         job = bundle_manager.load_job()
@@ -1657,13 +1844,19 @@ class BundleLifecycleTests(unittest.TestCase):
         assert job is not None
         self.assertEqual(job["state"], "failed")
 
-    def test_enqueue_rejects_operation_log_symlink_without_touching_target(self) -> None:
+    def test_enqueue_rejects_operation_log_symlink_without_touching_target(
+        self,
+    ) -> None:
         self.assert_enqueue_rejects_unsafe_log("symlink")
 
-    def test_enqueue_rejects_operation_log_hardlink_without_touching_target(self) -> None:
+    def test_enqueue_rejects_operation_log_hardlink_without_touching_target(
+        self,
+    ) -> None:
         self.assert_enqueue_rejects_unsafe_log("hardlink")
 
-    def test_enqueue_rejects_group_writable_operation_log_before_truncation(self) -> None:
+    def test_enqueue_rejects_group_writable_operation_log_before_truncation(
+        self,
+    ) -> None:
         self.assert_enqueue_rejects_unsafe_log("group-writable")
 
     def test_enqueue_binds_the_exact_version_and_manifest_selected_by_use(self) -> None:

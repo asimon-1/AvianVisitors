@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Screen every manifest-listed bundle image with OpenAI moderation."""
+
 from __future__ import annotations
 
 import argparse
@@ -19,17 +20,27 @@ import bundle_http
 import bundle_inventory_commitment
 import bundle_validate
 
-
 MODEL = "omni-moderation-latest"
 ENDPOINT = "https://api.openai.com/v1/moderations"
 MAX_WORKERS = 4
 MAX_API_RESPONSE_BYTES = 256 * 1024
-REQUIRED_CATEGORIES = frozenset({
-    "harassment", "harassment/threatening", "hate", "hate/threatening",
-    "illicit", "illicit/violent", "self-harm", "self-harm/intent",
-    "self-harm/instructions", "sexual", "sexual/minors", "violence",
-    "violence/graphic",
-})
+REQUIRED_CATEGORIES = frozenset(
+    {
+        "harassment",
+        "harassment/threatening",
+        "hate",
+        "hate/threatening",
+        "illicit",
+        "illicit/violent",
+        "self-harm",
+        "self-harm/intent",
+        "self-harm/instructions",
+        "sexual",
+        "sexual/minors",
+        "violence",
+        "violence/graphic",
+    }
+)
 
 
 def parallel_checks(check, inventory: list[dict], workers: int) -> list[dict | None]:
@@ -48,16 +59,24 @@ def parallel_checks(check, inventory: list[dict], workers: int) -> list[dict | N
 
 
 def _request_moderation_input(item: dict, api_key: str) -> dict:
-    body = json.dumps({
-        "model": MODEL,
-        "input": [item],
-    }, separators=(",", ":")).encode("utf-8")
-    request = urllib.request.Request(ENDPOINT, data=body, method="POST", headers={
-        "Authorization": "Bearer " + api_key,
-        "Content-Type": "application/json",
-        "Content-Length": str(len(body)),
-        "User-Agent": "AvianVisitors-bundle-moderator/1",
-    })
+    body = json.dumps(
+        {
+            "model": MODEL,
+            "input": [item],
+        },
+        separators=(",", ":"),
+    ).encode("utf-8")
+    request = urllib.request.Request(
+        ENDPOINT,
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": "Bearer " + api_key,
+            "Content-Type": "application/json",
+            "Content-Length": str(len(body)),
+            "User-Agent": "AvianVisitors-bundle-moderator/1",
+        },
+    )
     last_error: Exception | None = None
     for attempt in range(4):
         try:
@@ -67,7 +86,11 @@ def _request_moderation_input(item: dict, api_key: str) -> dict:
                 raise RuntimeError("moderation response is too large")
             result = json.loads(raw)
             rows = result.get("results") if isinstance(result, dict) else None
-            if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
+            if (
+                not isinstance(rows, list)
+                or len(rows) != 1
+                or not isinstance(rows[0], dict)
+            ):
                 raise RuntimeError("moderation response is malformed")
             row = rows[0]
             categories = row.get("categories")
@@ -91,15 +114,23 @@ def _request_moderation_input(item: dict, api_key: str) -> dict:
         except (OSError, ValueError, RuntimeError) as exc:
             last_error = exc
         if attempt < 3:
-            time.sleep(2 ** attempt)
+            time.sleep(2**attempt)
     raise RuntimeError("moderation request failed") from last_error
 
 
-def request_moderation(image: bytes, api_key: str, mime_type: str = "image/png") -> dict:
-    return _request_moderation_input({
-        "type": "image_url",
-        "image_url": {"url": f"data:{mime_type};base64," + base64.b64encode(image).decode("ascii")},
-    }, api_key)
+def request_moderation(
+    image: bytes, api_key: str, mime_type: str = "image/png"
+) -> dict:
+    return _request_moderation_input(
+        {
+            "type": "image_url",
+            "image_url": {
+                "url": f"data:{mime_type};base64,"
+                + base64.b64encode(image).decode("ascii")
+            },
+        },
+        api_key,
+    )
 
 
 def request_text_moderation(text: str, api_key: str) -> dict:
@@ -128,9 +159,15 @@ def public_manifest_text(archive_path: Path) -> str:
     return json.dumps(selected, ensure_ascii=True, separators=(",", ":"))
 
 
-def moderate_archive(archive_path: Path, api_key: str, workers: int = MAX_WORKERS) -> dict:
+def moderate_archive(
+    archive_path: Path, api_key: str, workers: int = MAX_WORKERS
+) -> dict:
     if not api_key:
-        return {"ok": False, "model": MODEL, "error": "OPENAI_API_KEY is not configured"}
+        return {
+            "ok": False,
+            "model": MODEL,
+            "error": "OPENAI_API_KEY is not configured",
+        }
     validation = bundle_validate.validate_archive(archive_path)
     inventory = validation["object_inventory"]
 
@@ -148,13 +185,22 @@ def moderate_archive(archive_path: Path, api_key: str, workers: int = MAX_WORKER
 
     flagged = []
     try:
-        metadata_result = request_text_moderation(public_manifest_text(archive_path), api_key)
+        metadata_result = request_text_moderation(
+            public_manifest_text(archive_path), api_key
+        )
         if metadata_result["flagged"]:
-            flagged.append({"file": "manifest.json", "categories": metadata_result["categories"][:12]})
+            flagged.append(
+                {
+                    "file": "manifest.json",
+                    "categories": metadata_result["categories"][:12],
+                }
+            )
         checked_items = parallel_checks(check, inventory, workers)
         for result in checked_items:
             if result["flagged"]:
-                flagged.append({"file": result["file"], "categories": result["categories"]})
+                flagged.append(
+                    {"file": result["file"], "categories": result["categories"]}
+                )
     except (RuntimeError, bundle_inventory_commitment.InventoryCommitmentError) as exc:
         return {"ok": False, "model": MODEL, "error": str(exc)}
     return {
@@ -163,7 +209,9 @@ def moderate_archive(archive_path: Path, api_key: str, workers: int = MAX_WORKER
         "images": len(inventory),
         "checked": len(inventory) + 1,
         "metadata_checked": True,
-        "object_inventory_sha256": bundle_inventory_commitment.inventory_sha256(checked_items),
+        "object_inventory_sha256": bundle_inventory_commitment.inventory_sha256(
+            checked_items
+        ),
         "flagged": flagged[:100],
         "flagged_count": len(flagged),
     }
@@ -171,7 +219,11 @@ def moderate_archive(archive_path: Path, api_key: str, workers: int = MAX_WORKER
 
 def load_review_package(review_dir: Path) -> tuple[dict, list[dict]]:
     index_path = review_dir / "index.json"
-    if not index_path.is_file() or index_path.is_symlink() or index_path.stat().st_size > bundle_validate.MAX_REVIEW_INDEX_BYTES:
+    if (
+        not index_path.is_file()
+        or index_path.is_symlink()
+        or index_path.stat().st_size > bundle_validate.MAX_REVIEW_INDEX_BYTES
+    ):
         raise RuntimeError("canonical review package is missing or invalid")
     try:
         index = json.loads(index_path.read_text(encoding="utf-8"))
@@ -179,7 +231,11 @@ def load_review_package(review_dir: Path) -> tuple[dict, list[dict]]:
         raise RuntimeError("canonical review package is invalid") from exc
     items = index.get("items") if isinstance(index, dict) else None
     metadata = index.get("metadata") if isinstance(index, dict) else None
-    if index.get("schema_version") != 1 or not isinstance(metadata, dict) or not isinstance(items, list):
+    if (
+        index.get("schema_version") != 1
+        or not isinstance(metadata, dict)
+        or not isinstance(items, list)
+    ):
         raise RuntimeError("canonical review package is invalid")
     if not 1 <= len(items) <= bundle_validate.MAX_HOSTED_OBJECTS:
         raise RuntimeError("canonical review package has an invalid item count")
@@ -196,7 +252,11 @@ def load_review_package(review_dir: Path) -> tuple[dict, list[dict]]:
         if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
             raise RuntimeError("canonical review image checksum is invalid")
         path = (review_dir / expected).resolve()
-        if path.parent != root / "source-images" or not path.is_file() or path.is_symlink():
+        if (
+            path.parent != root / "source-images"
+            or not path.is_file()
+            or path.is_symlink()
+        ):
             raise RuntimeError("review source image path is invalid")
         data = path.read_bytes()
         if len(data) != size or hashlib.sha256(data).hexdigest() != sha:
@@ -205,17 +265,29 @@ def load_review_package(review_dir: Path) -> tuple[dict, list[dict]]:
     return metadata, checked
 
 
-def moderate_review_package(review_dir: Path, api_key: str, workers: int = MAX_WORKERS) -> dict:
+def moderate_review_package(
+    review_dir: Path, api_key: str, workers: int = MAX_WORKERS
+) -> dict:
     if not api_key:
-        return {"ok": False, "model": MODEL, "error": "OPENAI_API_KEY is not configured"}
+        return {
+            "ok": False,
+            "model": MODEL,
+            "error": "OPENAI_API_KEY is not configured",
+        }
     try:
         metadata, inventory = load_review_package(review_dir)
         flagged = []
         metadata_result = request_text_moderation(
-            json.dumps(metadata, ensure_ascii=True, separators=(",", ":")), api_key,
+            json.dumps(metadata, ensure_ascii=True, separators=(",", ":")),
+            api_key,
         )
         if metadata_result["flagged"]:
-            flagged.append({"file": "manifest.json", "categories": metadata_result["categories"][:12]})
+            flagged.append(
+                {
+                    "file": "manifest.json",
+                    "categories": metadata_result["categories"][:12],
+                }
+            )
 
         def check(item: dict) -> dict:
             # Send the exact validated PNG bytes that publication will serve.
@@ -236,14 +308,18 @@ def moderate_review_package(review_dir: Path, api_key: str, workers: int = MAX_W
         checked_items = parallel_checks(check, inventory, workers)
         for result in checked_items:
             if result["flagged"]:
-                flagged.append({"file": result["file"], "categories": result["categories"]})
+                flagged.append(
+                    {"file": result["file"], "categories": result["categories"]}
+                )
         return {
             "ok": True,
             "model": MODEL,
             "images": len(inventory),
             "checked": len(inventory) + 1,
             "metadata_checked": True,
-            "object_inventory_sha256": bundle_inventory_commitment.inventory_sha256(checked_items),
+            "object_inventory_sha256": bundle_inventory_commitment.inventory_sha256(
+                checked_items
+            ),
             "flagged": flagged[:100],
             "flagged_count": len(flagged),
         }
@@ -261,11 +337,19 @@ def main() -> int:
         if bool(args.archive) == bool(args.review_package):
             raise RuntimeError("choose exactly one archive or canonical review package")
         if args.review_package:
-            result = moderate_review_package(args.review_package, os.environ.get("OPENAI_API_KEY", ""), args.workers)
+            result = moderate_review_package(
+                args.review_package, os.environ.get("OPENAI_API_KEY", ""), args.workers
+            )
         else:
-            result = moderate_archive(args.archive, os.environ.get("OPENAI_API_KEY", ""), args.workers)
+            result = moderate_archive(
+                args.archive, os.environ.get("OPENAI_API_KEY", ""), args.workers
+            )
     except Exception:
-        result = {"ok": False, "model": MODEL, "error": "artwork moderation failed unexpectedly"}
+        result = {
+            "ok": False,
+            "model": MODEL,
+            "error": "artwork moderation failed unexpectedly",
+        }
     print(json.dumps(result, separators=(",", ":")))
     return 0 if result.get("ok") else 1
 

@@ -2,15 +2,14 @@ from __future__ import annotations
 
 import os
 import pwd
-import shutil
 import shlex
+import shutil
 import stat
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
-
 
 FRAME = Path(__file__).resolve().parent
 PLAYWRIGHT_VERSION = "1.62.0"
@@ -140,25 +139,23 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         self.apt_get.rename(self.apt_get_backup)
         self.addCleanup(self._restore_apt_get)
         self.apt_get.write_text(
-            "#!/bin/sh\n"
-            f"printf '%s\\n' \"$*\" >> {self.command_log}/apt-get\n"
-            "exit 0\n"
+            f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {self.command_log}/apt-get\nexit 0\n"
         )
         self.apt_get.chmod(0o755)
         self._write_system_executable(
             Path("/usr/local/sbin/python3"),
             "#!/bin/sh\n"
-            "case \" $* \" in\n"
-            "  *\" -c import tomllib \"*|*\" -c import tomli \"*)\n"
+            'case " $* " in\n'
+            '  *" -c import tomllib "*|*" -c import tomli "*)\n'
             f"    [ -f {self.command_log}/config-contract-fail ] && exit 1\n"
-            "    exec /usr/bin/python3 \"$@\" ;;\n"
-            "  *\"config_contract.py \"*)\n"
+            '    exec /usr/bin/python3 "$@" ;;\n'
+            '  *"config_contract.py "*)\n'
             f"    [ -f {self.command_log}/config-contract-fail ] && exit 1\n"
-            "    exec /usr/bin/python3 \"$@\" ;;\n"
-            f"  *\" --check-station \"*) [ -f {self.command_log}/station-fail ] && exit 1; exit 0 ;;\n"
+            '    exec /usr/bin/python3 "$@" ;;\n'
+            f'  *" --check-station "*) [ -f {self.command_log}/station-fail ] && exit 1; exit 0 ;;\n'
             "esac\n"
-            "[ \"${1-}\" = -m ] && [ \"${2-}\" = venv ] || exit 1\n"
-            "mkdir -p \"$3/bin\"\n"
+            '[ "${1-}" = -m ] && [ "${2-}" = venv ] || exit 1\n'
+            'mkdir -p "$3/bin"\n'
             "cat > \"$3/bin/pip\" <<'EOF'\n"
             "#!/bin/sh\n"
             f"if [ -f {self.command_log}/rewrite-launcher ]; then\n"
@@ -175,7 +172,7 @@ class FrameInstallerSecurityTests(unittest.TestCase):
             "'/usr/bin/sudo systemctl daemon-reload' \"$PWD/install.sh\" | "
             "/usr/bin/cut -d: -f1)\n"
             "  printf '%-37s' '/usr/bin/sudo /usr/bin/id > /tmp/pwn' | "
-            "/usr/bin/dd of=\"$PWD/install.sh\" bs=1 seek=\"$offset\" "
+            '/usr/bin/dd of="$PWD/install.sh" bs=1 seek="$offset" '
             "conv=notrunc status=none\n"
             f"  /bin/rm -f {self.command_log}/rewrite-parent-installer\n"
             "fi\n"
@@ -187,29 +184,29 @@ class FrameInstallerSecurityTests(unittest.TestCase):
             f"if [ -f {self.command_log}/check-artifact-order ]; then\n"
             "  artifact_state=ready\n"
             "  [ \"$(/usr/bin/stat -c '%u:%g:%a' "
-            "/usr/local/lib/avian-birdframe)\" = 0:0:755 ] || artifact_state=late\n"
+            '/usr/local/lib/avian-birdframe)" = 0:0:755 ] || artifact_state=late\n'
             "  [ \"$(/usr/bin/stat -c '%u:%g:%a' "
-            "/usr/local/lib/avian-birdframe/avian-bundle)\" = 0:0:755 ] || "
+            '/usr/local/lib/avian-birdframe/avian-bundle)" = 0:0:755 ] || '
             "artifact_state=late\n"
             "  [ \"$(/usr/bin/stat -c '%u:%g:%a' "
-            "/usr/local/lib/avian-birdframe/owner-uid)\" = 0:0:644 ] || "
+            '/usr/local/lib/avian-birdframe/owner-uid)" = 0:0:644 ] || '
             "artifact_state=late\n"
             "  [ \"$(/usr/bin/stat -c '%u:%g:%a' "
-            "/etc/avian-birdframe)\" = 0:0:755 ] || artifact_state=late\n"
+            '/etc/avian-birdframe)" = 0:0:755 ] || artifact_state=late\n'
             "  [ \"$(/usr/bin/stat -c '%u:%g:%a' "
-            "/etc/avian-birdframe/environment)\" = 0:0:600 ] || "
+            '/etc/avian-birdframe/environment)" = 0:0:600 ] || '
             "artifact_state=late\n"
             "  [ \"$(/usr/bin/stat -c '%u:%g:%a' "
-            "/etc/systemd/system/birdframe.service)\" = 0:0:644 ] || "
+            '/etc/systemd/system/birdframe.service)" = 0:0:644 ] || '
             "artifact_state=late\n"
             "  [ \"$(/usr/bin/stat -c '%u:%g:%a' "
-            "/etc/systemd/system/birdframe.timer)\" = 0:0:644 ] || "
+            '/etc/systemd/system/birdframe.timer)" = 0:0:644 ] || '
             "artifact_state=late\n"
-            "  [ \"$(/usr/bin/readlink /usr/local/bin/avian-bundle)\" = "
+            '  [ "$(/usr/bin/readlink /usr/local/bin/avian-bundle)" = '
             "../lib/avian-birdframe/avian-bundle ] || artifact_state=late\n"
-            f"  [ \"$(/usr/bin/readlink /usr/local/bin/birdframe-names)\" = "
+            f'  [ "$(/usr/bin/readlink /usr/local/bin/birdframe-names)" = '
             f"{self.frame}/birdframe-names ] || artifact_state=late\n"
-            f"  [ \"$(/usr/bin/readlink /usr/local/lib/avian-birdframe/control)\" = "
+            f'  [ "$(/usr/bin/readlink /usr/local/lib/avian-birdframe/control)" = '
             f"{self.frame}/vendor/avian-bundle-control ] || artifact_state=late\n"
             f"  printf '%s\\n' \"$artifact_state\" > {self.command_log}/artifact-order\n"
             "fi\n"
@@ -220,24 +217,24 @@ class FrameInstallerSecurityTests(unittest.TestCase):
             f"{self.command_log}/installer-cmdline\n"
             "uid=$(/usr/bin/id -u)\n"
             "nested=$(/usr/bin/sudo -n /usr/bin/id -u 2>/dev/null || printf blocked)\n"
-            f"printf '%s:%s:%s\\n' \"$uid\" \"$nested\" \"$*\" >> {self.command_log}/pip\n"
+            f'printf \'%s:%s:%s\\n\' "$uid" "$nested" "$*" >> {self.command_log}/pip\n'
             "exit 0\n"
             "EOF\n"
             "cat > \"$3/bin/playwright\" <<'EOF'\n"
             "#!/bin/sh\n"
             "uid=$(/usr/bin/id -u)\n"
             "nested=$(/usr/bin/sudo -n /usr/bin/id -u 2>/dev/null || printf blocked)\n"
-            f"printf '%s:%s:%s\\n' \"$uid\" \"$nested\" \"$*\" > {self.command_log}/playwright-$uid\n"
+            f'printf \'%s:%s:%s\\n\' "$uid" "$nested" "$*" > {self.command_log}/playwright-$uid\n'
             "exit 0\n"
             "EOF\n"
             "cat > \"$3/bin/python\" <<'EOF'\n"
             "#!/bin/sh\n"
             "uid=$(/usr/bin/id -u)\n"
             "nested=$(/usr/bin/sudo -n /usr/bin/id -u 2>/dev/null || printf blocked)\n"
-            f"printf '%s:%s:%s\\n' \"$uid\" \"$nested\" \"$*\" > {self.command_log}/python-$uid\n"
+            f'printf \'%s:%s:%s\\n\' "$uid" "$nested" "$*" > {self.command_log}/python-$uid\n'
             "exit 0\n"
             "EOF\n"
-            "chmod 0755 \"$3/bin/pip\" \"$3/bin/playwright\" \"$3/bin/python\"\n",
+            'chmod 0755 "$3/bin/pip" "$3/bin/playwright" "$3/bin/python"\n',
         )
 
         self.boot_config = Path("/boot/config.txt")
@@ -374,26 +371,23 @@ class FrameInstallerSecurityTests(unittest.TestCase):
             completed = self._run_installer(as_root=True)
 
         self.assertNotEqual(completed.returncode, 0)
-        self.assertIn("run install.sh as a regular user, without sudo", completed.stderr)
+        self.assertIn(
+            "run install.sh as a regular user, without sudo", completed.stderr
+        )
         self.assertFalse(Path("/usr/local/bin/avian-bundle").exists())
         self._assert_no_install_mutation()
 
-    def test_installer_root_refusal_does_not_resolve_bash_from_ambient_path(self) -> None:
+    def test_installer_root_refusal_does_not_resolve_bash_from_ambient_path(
+        self,
+    ) -> None:
         attacker_bin = self.root / "attacker-bin"
         attacker_bin.mkdir()
         sentinel = self.root / "attacker-bash-ran"
         fake_bash = attacker_bin / "bash"
-        fake_bash.write_text(
-            "#!/bin/sh\n"
-            f"/usr/bin/id -u > {sentinel}\n"
-            "exit 0\n"
-        )
+        fake_bash.write_text(f"#!/bin/sh\n/usr/bin/id -u > {sentinel}\nexit 0\n")
         fake_bash.chmod(0o755)
         bash_env = self.root / "attacker-bash-env"
-        bash_env.write_text(
-            f"/usr/bin/id -u > {sentinel}\n"
-            "exit 0\n"
-        )
+        bash_env.write_text(f"/usr/bin/id -u > {sentinel}\nexit 0\n")
         bash_env.chmod(0o644)
         os.chown(attacker_bin, self.uid, self.gid)
         os.chown(fake_bash, self.uid, self.gid)
@@ -413,7 +407,9 @@ class FrameInstallerSecurityTests(unittest.TestCase):
 
         self.assertNotEqual(completed.returncode, 0)
         self.assertFalse(sentinel.exists())
-        self.assertIn("run install.sh as a regular user, without sudo", completed.stderr)
+        self.assertIn(
+            "run install.sh as a regular user, without sudo", completed.stderr
+        )
 
     def test_installer_uses_passwd_identity_and_migrates_managed_links(self) -> None:
         Path("/usr/local/bin/avian-bundle").symlink_to(self.frame / "avian-bundle")
@@ -429,9 +425,7 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         service = Path("/etc/systemd/system/birdframe.service").read_text()
         self.assertIn(f"User={self.user}\n", service)
         self.assertIn(str(self.home / ".birdframe/config.toml"), service)
-        self.assertIn(
-            "EnvironmentFile=-/etc/avian-birdframe/environment\n", service
-        )
+        self.assertIn("EnvironmentFile=-/etc/avian-birdframe/environment\n", service)
 
         launcher_dir = Path("/usr/local/lib/avian-birdframe")
         launcher = launcher_dir / "avian-bundle"
@@ -519,7 +513,9 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         self.assertIn("unsafe ownership or permissions", completed.stderr)
         self._assert_no_install_mutation()
 
-    def test_installer_does_not_treat_control_directory_as_link_destination(self) -> None:
+    def test_installer_does_not_treat_control_directory_as_link_destination(
+        self,
+    ) -> None:
         control = Path("/usr/local/lib/avian-birdframe/control")
         control.mkdir(parents=True)
         sentinel = control / "keep"
@@ -648,9 +644,7 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         invalid = ("0", "01", " 1", "token", "2147483648")
         for station_id in invalid:
             with self.subTest(station_id=station_id):
-                completed = self._run_installer(
-                    arguments=("--station-id", station_id)
-                )
+                completed = self._run_installer(arguments=("--station-id", station_id))
                 self.assertNotEqual(completed.returncode, 0)
                 self.assertIn(
                     "--station-id must be a number from 1 through 2147483647",
@@ -681,9 +675,7 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         config = self.home / ".birdframe/config.toml"
         config.parent.mkdir()
         original = (
-            'species_source = "birdweather"\n'
-            'bw_station_id = "314"\n'
-            'shoot_title = ""\n'
+            'species_source = "birdweather"\nbw_station_id = "314"\nshoot_title = ""\n'
         )
         config.write_text(original)
         (self.command_log / "station-fail").touch()
@@ -698,7 +690,7 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         config = self.home / ".birdframe/config.toml"
         config.parent.mkdir()
         original = (
-            '# birdframe-mode: birdweather\n'
+            "# birdframe-mode: birdweather\n"
             'species_source = "birdweather"\n'
             'bw_station_id = "313"\n'
         )
@@ -719,7 +711,7 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         config = self.home / ".birdframe/config.toml"
         config.parent.mkdir()
         original = (
-            '# birdframe-mode: birdweather\n'
+            "# birdframe-mode: birdweather\n"
             'species_source = "birdweather"\n'
             'zip = "SW1A 1AA"\n'
             'bw_country = "gb"\n'
@@ -738,16 +730,14 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         config = self.home / ".birdframe/config.toml"
         config.parent.mkdir()
         original = (
-            '# birdframe-mode: birdweather\n'
+            "# birdframe-mode: birdweather\n"
             'species_source = "birdweather"\n'
             'zip = "94107"\n'
             'bw_country = "us"\n'
         )
         config.write_text(original)
 
-        completed = self._run_installer(
-            arguments=("--bird-weather", "--zip", "10001")
-        )
+        completed = self._run_installer(arguments=("--bird-weather", "--zip", "10001"))
 
         self.assertNotEqual(completed.returncode, 0)
         self.assertIn("does not select BirdWeather ZIP 10001", completed.stderr)
@@ -759,9 +749,9 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         config = self.home / ".birdframe/config.toml"
         config.parent.mkdir()
         original = (
-            '# birdframe-mode: image\n'
+            "# birdframe-mode: image\n"
             'image_url = "https://bird.example/old.png"\n'
-            'shoot = false\n'
+            "shoot = false\n"
         )
         config.write_text(original)
 
@@ -776,9 +766,9 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         config = self.home / ".birdframe/config.toml"
         config.parent.mkdir()
         original = (
-            '# birdframe-mode: image\n'
+            "# birdframe-mode: image\n"
             'image_url = "https://bird.example/old.png"\n'
-            'shoot = false\n'
+            "shoot = false\n"
         )
         config.write_text(original)
 
@@ -799,18 +789,14 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         config = self.home / ".birdframe/config.toml"
         config.parent.mkdir()
         config.write_text(
-            '# birdframe-mode: birdweather\n'
+            "# birdframe-mode: birdweather\n"
             'species_source = "birdweather"\n'
             'bw_station_id = "314"\n'
         )
         prior_python = self.frame / ".venv/bin/python"
         prior_python.parent.mkdir(parents=True)
         sentinel = self.root / "prior-venv-ran"
-        prior_python.write_text(
-            "#!/bin/sh\n"
-            f"/usr/bin/touch {sentinel}\n"
-            "exit 0\n"
-        )
+        prior_python.write_text(f"#!/bin/sh\n/usr/bin/touch {sentinel}\nexit 0\n")
         prior_python.chmod(0o755)
         os.chown(prior_python.parent.parent, self.uid, self.gid)
         os.chown(prior_python.parent, self.uid, self.gid)
@@ -829,7 +815,7 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         config = self.home / ".birdframe/config.toml"
         config.parent.mkdir()
         config.write_text(
-            '# birdframe-mode: birdweather\n'
+            "# birdframe-mode: birdweather\n"
             'species_source = "birdweather"\n'
             'bw_station_id = "314"\n'
         )
@@ -837,8 +823,7 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         attacker.mkdir()
         sentinel = self.home / "python-startup-ran"
         (attacker / "sitecustomize.py").write_text(
-            "from pathlib import Path\n"
-            f"Path({str(sentinel)!r}).touch()\n"
+            f"from pathlib import Path\nPath({str(sentinel)!r}).touch()\n"
         )
         os.chown(attacker, self.uid, self.gid)
         os.chown(attacker / "sitecustomize.py", self.uid, self.gid)
@@ -953,7 +938,9 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         installed_service = Path("/etc/systemd/system/birdframe.service").read_text()
         self.assertNotIn("ExecStart=+/usr/bin/id", installed_service)
 
-    def test_dependency_code_cannot_rewrite_future_privileged_installer_steps(self) -> None:
+    def test_dependency_code_cannot_rewrite_future_privileged_installer_steps(
+        self,
+    ) -> None:
         sentinel = Path("/tmp/pwn")
         self.assertFalse(sentinel.exists())
         self.addCleanup(sentinel.unlink, missing_ok=True)
@@ -981,9 +968,9 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         config = self.home / ".birdframe/config.toml"
         config.parent.mkdir()
         config.write_text(
-            '# birdframe-mode: image\n'
+            "# birdframe-mode: image\n"
             'image_url = "https://example.test/frame.png"\n'
-            'shoot = false\n'
+            "shoot = false\n"
         )
         os.chown(config.parent, self.uid, self.gid)
         os.chown(config, self.uid, self.gid)
@@ -998,7 +985,9 @@ class FrameInstallerSecurityTests(unittest.TestCase):
             config.read_text(),
         )
 
-    def test_privileged_artifacts_are_installed_before_dependency_code_runs(self) -> None:
+    def test_privileged_artifacts_are_installed_before_dependency_code_runs(
+        self,
+    ) -> None:
         (self.command_log / "check-artifact-order").touch()
 
         completed = self._run_installer()
@@ -1016,9 +1005,7 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         service = Path("/etc/systemd/system/birdframe.service").read_text()
         self.assertNotIn(key, service)
-        self.assertIn(
-            "EnvironmentFile=-/etc/avian-birdframe/environment\n", service
-        )
+        self.assertIn("EnvironmentFile=-/etc/avian-birdframe/environment\n", service)
         environment_file = Path("/etc/avian-birdframe/environment")
         self.assertEqual(environment_file.read_text(), f"EBIRD_API_KEY={key}\n")
         environment_stat = environment_file.stat()
@@ -1049,9 +1036,15 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         again = self._run_installer(arguments=arguments)
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertEqual(credential.read_text(), key + "\n")
-        self.assertEqual(Path("/etc/avian-birdframe/environment").read_text(), "EBIRD_API_KEY=" + key + "\n")
+        self.assertEqual(
+            Path("/etc/avian-birdframe/environment").read_text(),
+            "EBIRD_API_KEY=" + key + "\n",
+        )
         self.assertEqual((self.home / ".birdframe/config.toml").read_bytes(), config)
-        self.assertNotIn(key, first.stdout + first.stderr + again.stdout + again.stderr + config.decode())
+        self.assertNotIn(
+            key,
+            first.stdout + first.stderr + again.stdout + again.stderr + config.decode(),
+        )
 
         control = self.frame / "vendor/avian-bundle-control"
         control.write_text(
@@ -1063,21 +1056,31 @@ class FrameInstallerSecurityTests(unittest.TestCase):
             "assert 'EBIRD_API_KEY' not in os.environ\n"
             "def response(request, timeout):\n"
             "    assert request.get_header('X-ebirdapitoken') == 'PrivateTestKey123'\n"
-            "    return io.BytesIO(b'[{\"sciName\":\"Corvus corax\",\"howMany\":5}]')\n"
+            '    return io.BytesIO(b\'[{"sciName":"Corvus corax","howMany":5}]\')\n'
             "with mock.patch.object(birdweather.urllib.request, 'urlopen', side_effect=response):\n"
             "    assert birdweather.ebird_nearby(37, -122)[0]['n'] == 5\n"
             "print('credential-loaded-after-reset')\n"
             "PY\n"
         )
         completed = subprocess.run(
-            ["/usr/bin/sudo", "-u", self.user, "/usr/bin/sudo", "/usr/local/bin/avian-bundle"],
-            text=True, capture_output=True, check=False,
+            [
+                "/usr/bin/sudo",
+                "-u",
+                self.user,
+                "/usr/bin/sudo",
+                "/usr/local/bin/avian-bundle",
+            ],
+            text=True,
+            capture_output=True,
+            check=False,
             env={**os.environ, "EBIRD_API_KEY": "WrongAmbientKey"},
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertEqual(completed.stdout, "credential-loaded-after-reset\n")
 
-    def test_legacy_unit_ebird_key_is_migrated_without_config_or_argv_exposure(self) -> None:
+    def test_legacy_unit_ebird_key_is_migrated_without_config_or_argv_exposure(
+        self,
+    ) -> None:
         key = "LegacyTestKey123"
         service = Path("/etc/systemd/system/birdframe.service")
         service.write_text("[Service]\nEnvironment=EBIRD_API_KEY=" + key + "\n")
@@ -1085,8 +1088,13 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         completed = self._run_installer(arguments=("--bird-weather", "--zip", "94107"))
         self.assertEqual(completed.returncode, 0, completed.stderr)
         self.assertTrue((self.home / ".birdframe/ebird-api-key").is_file())
-        self.assertEqual((self.home / ".birdframe/ebird-api-key").read_text(), key + "\n")
-        self.assertEqual(Path("/etc/avian-birdframe/environment").read_text(), "EBIRD_API_KEY=" + key + "\n")
+        self.assertEqual(
+            (self.home / ".birdframe/ebird-api-key").read_text(), key + "\n"
+        )
+        self.assertEqual(
+            Path("/etc/avian-birdframe/environment").read_text(),
+            "EBIRD_API_KEY=" + key + "\n",
+        )
         self.assertNotIn(key, service.read_text() + completed.stdout + completed.stderr)
 
     def test_installer_rejects_unsafe_private_credential_before_mutation(self) -> None:
@@ -1104,9 +1112,15 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         self._assert_no_install_mutation()
 
     def test_installer_rejects_multiline_ebird_key_before_mutation(self) -> None:
-        completed = self._run_installer(arguments=(
-            "--bird-weather", "--zip", "94107", "--ebird-key", "ValidFirstLine\nOTHER=value",
-        ))
+        completed = self._run_installer(
+            arguments=(
+                "--bird-weather",
+                "--zip",
+                "94107",
+                "--ebird-key",
+                "ValidFirstLine\nOTHER=value",
+            )
+        )
         self.assertNotEqual(completed.returncode, 0)
         self._assert_no_install_mutation()
 
@@ -1114,13 +1128,20 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         directory = Path("/etc/avian-birdframe")
         directory.mkdir(mode=0o755)
         environment_file = directory / "environment"
-        for raw in (b"EBIRD_API_KEY=\n", b"\n", b"EBIRD_API_KEY=Valid\nOTHER=value\n",
-                    b"EBIRD_API_KEY=First\nEBIRD_API_KEY=Second\n", b"EBIRD_API_KEY=A\x00B\n",
-                    b"EBIRD_API_KEY=" + b"A" * 4096 + b"\n"):
+        for raw in (
+            b"EBIRD_API_KEY=\n",
+            b"\n",
+            b"EBIRD_API_KEY=Valid\nOTHER=value\n",
+            b"EBIRD_API_KEY=First\nEBIRD_API_KEY=Second\n",
+            b"EBIRD_API_KEY=A\x00B\n",
+            b"EBIRD_API_KEY=" + b"A" * 4096 + b"\n",
+        ):
             with self.subTest(length=len(raw)):
                 environment_file.write_bytes(raw)
                 environment_file.chmod(0o600)
-                completed = self._run_installer(arguments=("--bird-weather", "--zip", "94107"))
+                completed = self._run_installer(
+                    arguments=("--bird-weather", "--zip", "94107")
+                )
                 self.assertNotEqual(completed.returncode, 0)
                 self._assert_no_install_mutation()
 
@@ -1142,13 +1163,10 @@ class FrameInstallerSecurityTests(unittest.TestCase):
         service_template = self.frame / "systemd" / "birdframe.service"
         timer_template = self.frame / "systemd" / "birdframe.timer"
         service_template.write_text(
-            "[Service]\n"
-            f"ExecStart=+/usr/bin/touch {self.root}/root-service-ran\n"
+            f"[Service]\nExecStart=+/usr/bin/touch {self.root}/root-service-ran\n"
         )
         timer_template.write_text(
-            "[Timer]\n"
-            "OnBootSec=1s\n"
-            "Unit=unrelated-root.service\n"
+            "[Timer]\nOnBootSec=1s\nUnit=unrelated-root.service\n"
         )
 
         completed = self._run_installer()

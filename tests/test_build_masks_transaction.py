@@ -3,14 +3,13 @@ from __future__ import annotations
 import fcntl
 import importlib.util
 import os
-from pathlib import Path
 import re
 import sys
 import tempfile
 import threading
 import unittest
+from pathlib import Path
 from unittest import mock
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location(
@@ -73,7 +72,8 @@ class BuildMasksTransactionTest(unittest.TestCase):
         self.assertRegex(after, r"^[0-9a-f]{64}\n$")
         self.assertNotEqual(after, before)
         self.assertEqual(
-            self.lock.read_bytes(), b"",
+            self.lock.read_bytes(),
+            b"",
             "the mutex inode must never be mistaken for persistent revision state",
         )
 
@@ -81,8 +81,12 @@ class BuildMasksTransactionTest(unittest.TestCase):
         # PNG URLs because the transaction nonce, not table hashing, advances.
         with build_masks.table_write_transaction() as transaction:
             transaction.begin()
-            self.dims.write_text(self.dims.read_text(encoding="utf-8"), encoding="utf-8")
-            self.masks.write_text(self.masks.read_text(encoding="utf-8"), encoding="utf-8")
+            self.dims.write_text(
+                self.dims.read_text(encoding="utf-8"), encoding="utf-8"
+            )
+            self.masks.write_text(
+                self.masks.read_text(encoding="utf-8"), encoding="utf-8"
+            )
         self.assertRegex(self.revision(), r"^[0-9a-f]{64}\n$")
         self.assertNotEqual(self.revision(), after)
         self.assertEqual(self.lock.read_bytes(), b"")
@@ -93,9 +97,7 @@ class BuildMasksTransactionTest(unittest.TestCase):
                 transaction.begin()
                 self.dims.write_text('{"partial":[3,3]}\n', encoding="utf-8")
                 raise RuntimeError("injected")
-        self.assertEqual(
-            self.revision(), build_masks.INVALID_CONTENT_REVISION + "\n"
-        )
+        self.assertEqual(self.revision(), build_masks.INVALID_CONTENT_REVISION + "\n")
 
         with build_masks.table_write_transaction() as transaction:
             transaction.begin()
@@ -124,9 +126,7 @@ class BuildMasksTransactionTest(unittest.TestCase):
             )
             build_masks.durable_atomic_bytes(target, b"new-png")
         self.assertEqual(target.read_bytes(), b"new-png")
-        self.assertEqual(
-            self.revision(), build_masks.INVALID_CONTENT_REVISION + "\n"
-        )
+        self.assertEqual(self.revision(), build_masks.INVALID_CONTENT_REVISION + "\n")
         self.assertEqual(self.lock.read_bytes(), b"")
 
     def test_documented_live_png_write_waits_for_generation_lock(self) -> None:
@@ -143,13 +143,17 @@ class BuildMasksTransactionTest(unittest.TestCase):
             fcntl.flock(competing.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             worker = threading.Thread(target=invoke, daemon=True)
             worker.start()
-            self.assertFalse(wrote.wait(0.15), "live PNG changed outside the shared lock")
+            self.assertFalse(
+                wrote.wait(0.15), "live PNG changed outside the shared lock"
+            )
             fcntl.flock(competing.fileno(), fcntl.LOCK_UN)
             worker.join(timeout=2)
         self.assertFalse(worker.is_alive())
         self.assertTrue(wrote.is_set())
 
-    def test_slow_writer_refuses_intervening_replacement_without_invalidating(self) -> None:
+    def test_slow_writer_refuses_intervening_replacement_without_invalidating(
+        self,
+    ) -> None:
         target = self.illustrations / "testus-birdus.png"
         target.write_bytes(b"before")
         expected = build_masks.regular_file_identity(target)
@@ -185,12 +189,17 @@ class BuildMasksTransactionTest(unittest.TestCase):
             result.append(build_masks.main())
 
         argv = [
-            "build_masks.py", "--illustrations", str(illustrations),
-            "--frontend", str(frontend),
+            "build_masks.py",
+            "--illustrations",
+            str(illustrations),
+            "--frontend",
+            str(frontend),
         ]
-        with self.lock.open("r+", encoding="ascii") as competing, \
-             mock.patch.object(sys, "argv", argv), \
-             mock.patch.object(build_masks, "build_tables", side_effect=fake_build):
+        with (
+            self.lock.open("r+", encoding="ascii") as competing,
+            mock.patch.object(sys, "argv", argv),
+            mock.patch.object(build_masks, "build_tables", side_effect=fake_build),
+        ):
             fcntl.flock(competing.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             worker = threading.Thread(target=invoke, daemon=True)
             worker.start()
@@ -214,11 +223,18 @@ class BuildMasksTransactionTest(unittest.TestCase):
         illustrations.mkdir()
         frontend.mkdir()
         argv = [
-            "build_masks.py", "--illustrations", str(illustrations),
-            "--frontend", str(frontend), "--add", "missing-bird",
+            "build_masks.py",
+            "--illustrations",
+            str(illustrations),
+            "--frontend",
+            str(frontend),
+            "--add",
+            "missing-bird",
         ]
-        with mock.patch.object(sys, "argv", argv), \
-             mock.patch.object(build_masks, "build_tables", return_value=({}, {})):
+        with (
+            mock.patch.object(sys, "argv", argv),
+            mock.patch.object(build_masks, "build_tables", return_value=({}, {})),
+        ):
             self.assertEqual(build_masks.main(), 1)
         self.assertEqual(self.revision(), invalid)
 

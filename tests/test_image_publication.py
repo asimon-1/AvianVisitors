@@ -3,8 +3,8 @@
 import importlib
 import io
 import os
-import socket
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -18,8 +18,8 @@ from pathlib import Path
 
 import pytest
 from PIL import Image, ImageDraw
-from tests.png_fixtures import scanline_png
 
+from tests.png_fixtures import scanline_png
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "avian/scripts"
@@ -28,8 +28,10 @@ SCRIPTS = ROOT / "avian/scripts"
 @pytest.fixture
 def modules(monkeypatch):
     monkeypatch.syspath_prepend(str(SCRIPTS))
-    return {name: importlib.import_module(name)
-            for name in ("pregen", "cutout", "generate_one")}
+    return {
+        name: importlib.import_module(name)
+        for name in ("pregen", "cutout", "generate_one")
+    }
 
 
 def bird_image():
@@ -52,18 +54,38 @@ def writer(name, tmp_path, monkeypatch, modules, payload=None):
     if name == "pregen":
         module = modules[name]
         monkeypatch.setattr(module, "gen_one", lambda *args, **kwargs: payload)
-        monkeypatch.setattr(sys, "argv", ["pregen.py", "--species", "Calypte anna|Anna",
-                                        "--out", str(tmp_path), "--no-refs",
-                                        "--poses", "1", "--force"])
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "pregen.py",
+                "--species",
+                "Calypte anna|Anna",
+                "--out",
+                str(tmp_path),
+                "--no-refs",
+                "--poses",
+                "1",
+                "--force",
+            ],
+        )
         monkeypatch.setenv("GEMINI_API_KEY", "test-key")
         return path, module.main
     if name == "cutout":
         module = modules[name]
         cut = image.convert("RGBA")
-        monkeypatch.setitem(sys.modules, "rembg", types.SimpleNamespace(
-            new_session=lambda model: object(), remove=lambda image, session: cut))
-        monkeypatch.setattr(sys, "argv", ["cutout.py", "calypte-anna", "--force",
-                                        "--dir", str(tmp_path)])
+        monkeypatch.setitem(
+            sys.modules,
+            "rembg",
+            types.SimpleNamespace(
+                new_session=lambda model: object(), remove=lambda image, session: cut
+            ),
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            ["cutout.py", "calypte-anna", "--force", "--dir", str(tmp_path)],
+        )
         return path, module.main
     raw = tmp_path / "raw"
     raw.mkdir()
@@ -81,7 +103,9 @@ def write_partial(target, data):
 
 
 @pytest.mark.parametrize("name", ["pregen", "cutout", "generate_one"])
-def test_interrupted_production_writer_preserves_previous_png(name, tmp_path, monkeypatch, modules):
+def test_interrupted_production_writer_preserves_previous_png(
+    name, tmp_path, monkeypatch, modules
+):
     path, publish = writer(name, tmp_path, monkeypatch, modules)
     old = png_bytes(Image.new("RGB", (30, 40), "red"))
     path.write_bytes(old)
@@ -98,7 +122,8 @@ def test_interrupted_production_writer_preserves_previous_png(name, tmp_path, mo
     assert result == 1
     assert path.read_bytes() == old
     assert sorted(p.name for p in tmp_path.iterdir()) == (
-        [path.name, "raw"] if name == "generate_one" else [path.name])
+        [path.name, "raw"] if name == "generate_one" else [path.name]
+    )
 
 
 @pytest.mark.parametrize("name", ["pregen", "cutout", "generate_one"])
@@ -153,8 +178,14 @@ def test_readers_keep_complete_old_image_until_production_writer_finishes(
 
 
 @pytest.mark.parametrize("name", ["pregen", "generate_one"])
-@pytest.mark.parametrize("payload", [b"not an image", b"\x89PNG\r\n\x1a\n" + b"\0" * 2000], ids=["text", "broken-png"])
-def test_invalid_generated_bytes_never_replace_public_art(name, payload, tmp_path, monkeypatch, modules):
+@pytest.mark.parametrize(
+    "payload",
+    [b"not an image", b"\x89PNG\r\n\x1a\n" + b"\0" * 2000],
+    ids=["text", "broken-png"],
+)
+def test_invalid_generated_bytes_never_replace_public_art(
+    name, payload, tmp_path, monkeypatch, modules
+):
     path, publish = writer(name, tmp_path, monkeypatch, modules, payload)
     old = png_bytes(Image.new("RGB", (30, 40), "red"))
     path.write_bytes(old)
@@ -167,7 +198,9 @@ def test_invalid_generated_bytes_never_replace_public_art(name, payload, tmp_pat
 
 
 @pytest.mark.parametrize("name", ["pregen", "cutout", "generate_one"])
-def test_production_writer_keeps_existing_access_mode(name, tmp_path, monkeypatch, modules):
+def test_production_writer_keeps_existing_access_mode(
+    name, tmp_path, monkeypatch, modules
+):
     path, publish = writer(name, tmp_path, monkeypatch, modules)
     path.write_bytes(png_bytes(bird_image()))
     path.chmod(0o664)
@@ -209,11 +242,17 @@ def test_included_art_writer_invalidates_revision_before_publication(
 
 
 @pytest.mark.parametrize("name", ["pregen", "cutout", "generate_one"])
-def test_invalid_encoder_output_does_not_replace_old_image(name, tmp_path, monkeypatch, modules):
+def test_invalid_encoder_output_does_not_replace_old_image(
+    name, tmp_path, monkeypatch, modules
+):
     path, publish = writer(name, tmp_path, monkeypatch, modules)
     old = png_bytes(bird_image())
     path.write_bytes(old)
-    monkeypatch.setattr(Image.Image, "save", lambda image, target, **kwargs: write_partial(target, b"invalid"))
+    monkeypatch.setattr(
+        Image.Image,
+        "save",
+        lambda image, target, **kwargs: write_partial(target, b"invalid"),
+    )
     try:
         result = publish()
     except (OSError, RuntimeError):
@@ -223,10 +262,12 @@ def test_invalid_encoder_output_does_not_replace_old_image(name, tmp_path, monke
 
 
 @pytest.mark.parametrize("name", ["pregen", "cutout", "generate_one"])
-def test_missing_png_rows_in_source_are_not_normalized(name, tmp_path, monkeypatch, modules):
+def test_missing_png_rows_in_source_are_not_normalized(
+    name, tmp_path, monkeypatch, modules
+):
     pixels = bird_image().tobytes()
     # Keep the bird and 159 whole RGB rows; only the final paper row is absent.
-    rows = b"".join(b"\x00" + pixels[y * 480:(y + 1) * 480] for y in range(159))
+    rows = b"".join(b"\x00" + pixels[y * 480 : (y + 1) * 480] for y in range(159))
     malformed = scanline_png(160, 160, 8, 2, rows)
     path, publish = writer(name, tmp_path, monkeypatch, modules, malformed)
     old = malformed if name == "cutout" else png_bytes(bird_image())
@@ -242,13 +283,19 @@ def test_missing_png_rows_in_source_are_not_normalized(name, tmp_path, monkeypat
 
 
 @pytest.mark.parametrize("name", ["pregen", "cutout", "generate_one"])
-def test_missing_png_rows_from_encoder_preserve_previous_art(name, tmp_path, monkeypatch, modules):
+def test_missing_png_rows_from_encoder_preserve_previous_art(
+    name, tmp_path, monkeypatch, modules
+):
     path, publish = writer(name, tmp_path, monkeypatch, modules)
     old = png_bytes(bird_image())
     path.write_bytes(old)
     path.chmod(0o664)
     malformed = scanline_png(4, 4, 8, 6, bytes(17))
-    monkeypatch.setattr(Image.Image, "save", lambda image, target, **kwargs: write_partial(target, malformed))
+    monkeypatch.setattr(
+        Image.Image,
+        "save",
+        lambda image, target, **kwargs: write_partial(target, malformed),
+    )
     try:
         result = publish()
     except (OSError, RuntimeError):
@@ -260,7 +307,9 @@ def test_missing_png_rows_from_encoder_preserve_previous_art(name, tmp_path, mon
 
 
 @pytest.mark.parametrize("name", ["pregen", "cutout", "generate_one"])
-def test_production_writer_still_accepts_non_png_source(name, tmp_path, monkeypatch, modules):
+def test_production_writer_still_accepts_non_png_source(
+    name, tmp_path, monkeypatch, modules
+):
     buffer = io.BytesIO()
     bird_image().save(buffer, "JPEG")
     path, publish = writer(name, tmp_path, monkeypatch, modules, buffer.getvalue())
@@ -272,8 +321,11 @@ def test_production_writer_still_accepts_non_png_source(name, tmp_path, monkeypa
 
 
 @pytest.mark.parametrize("name", ["cutout", "generate_one"])
-def test_source_validation_and_decode_use_same_buffer(name, tmp_path, monkeypatch, modules):
+def test_source_validation_and_decode_use_same_buffer(
+    name, tmp_path, monkeypatch, modules
+):
     import image_files
+
     path, publish = writer(name, tmp_path, monkeypatch, modules)
     path.write_bytes(png_bytes(bird_image()))
     source = path if name == "cutout" else tmp_path / "raw" / path.name
@@ -281,9 +333,11 @@ def test_source_validation_and_decode_use_same_buffer(name, tmp_path, monkeypatc
     checked = False
     decoded = []
     if name == "cutout":
+
         def remove(image, session):
             decoded.append(image.size)
             return image.convert("RGBA")
+
         monkeypatch.setattr(sys.modules["rembg"], "remove", remove)
 
     def change_path_after_validation(data, check_dimensions):
@@ -305,7 +359,9 @@ def test_source_validation_and_decode_use_same_buffer(name, tmp_path, monkeypatc
         assert image.width > 4 and image.height > 4
 
 
-def test_generator_preserves_pillow_bomb_guard_before_png_inflation(monkeypatch, modules):
+def test_generator_preserves_pillow_bomb_guard_before_png_inflation(
+    monkeypatch, modules
+):
     import image_files
     import png_validation
 
@@ -322,6 +378,7 @@ def test_generator_preserves_pillow_bomb_guard_before_png_inflation(monkeypatch,
 
 def test_generator_does_not_inherit_frame_pixel_limit(modules):
     import image_files
+
     # Nine million gray pixels exceed the frame limit but are valid workstation input.
     data = scanline_png(3000, 3000, 8, 0, bytes(9_003_000))
     with image_files.open_source_image(data) as image:
@@ -330,23 +387,43 @@ def test_generator_does_not_inherit_frame_pixel_limit(modules):
 
 
 def test_standalone_pregen_explains_missing_pillow(tmp_path):
-    code = ("import runpy,sys,urllib.request; "
-            "urllib.request.urlopen=lambda *a,**k: (_ for _ in ()).throw(RuntimeError('network disabled')); "
-            "script=sys.argv.pop(1); "
-            "sys.path.insert(0, __import__('os').path.dirname(script)); "
-            "runpy.run_path(script,run_name='__main__')")
-    result = subprocess.run([sys.executable, "-S", "-c", code, str(SCRIPTS / "pregen.py"),
-                             "--species", "Calypte anna|Anna", "--no-refs",
-                             "--out", str(tmp_path), "--poses", "1"],
-                            env={**os.environ, "GEMINI_API_KEY": "test-key", "PYTHONPATH": ""},
-                            capture_output=True, text=True, timeout=10)
+    code = (
+        "import runpy,sys,urllib.request; "
+        "urllib.request.urlopen=lambda *a,**k: (_ for _ in ()).throw(RuntimeError('network disabled')); "
+        "script=sys.argv.pop(1); "
+        "sys.path.insert(0, __import__('os').path.dirname(script)); "
+        "runpy.run_path(script,run_name='__main__')"
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-S",
+            "-c",
+            code,
+            str(SCRIPTS / "pregen.py"),
+            "--species",
+            "Calypte anna|Anna",
+            "--no-refs",
+            "--out",
+            str(tmp_path),
+            "--poses",
+            "1",
+        ],
+        env={**os.environ, "GEMINI_API_KEY": "test-key", "PYTHONPATH": ""},
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
     assert result.returncode == 2
     assert "Pillow" in result.stderr
     assert "Traceback" not in result.stderr
 
 
-def test_atomic_replace_failure_keeps_destination_and_cleans_staging(tmp_path, monkeypatch, modules):
+def test_atomic_replace_failure_keeps_destination_and_cleans_staging(
+    tmp_path, monkeypatch, modules
+):
     from image_files import save_png_atomic
+
     path = tmp_path / "bird.png"
     old = png_bytes(bird_image())
     path.write_bytes(old)
@@ -363,6 +440,7 @@ def test_atomic_replace_failure_keeps_destination_and_cleans_staging(tmp_path, m
 
 def test_new_public_png_is_readable_with_restrictive_umask(tmp_path, modules):
     from image_files import save_png_atomic
+
     path = tmp_path / "bird.png"
     previous_umask = os.umask(0o077)
     try:
@@ -374,7 +452,9 @@ def test_new_public_png_is_readable_with_restrictive_umask(tmp_path, modules):
         image.load()
 
 
-def test_on_demand_invalid_generation_keeps_public_image_and_failure_state(tmp_path, monkeypatch, modules):
+def test_on_demand_invalid_generation_keeps_public_image_and_failure_state(
+    tmp_path, monkeypatch, modules
+):
     module = modules["generate_one"]
     path = tmp_path / "calypte-anna.png"
     old = png_bytes(bird_image())
@@ -392,14 +472,20 @@ def test_on_demand_invalid_generation_keeps_public_image_and_failure_state(tmp_p
     monkeypatch.setattr(module, "STATE", tmp_path / "state.json")
     monkeypatch.setattr(module, "GENERATION_LOCK", generation_lock)
     monkeypatch.setattr(module.pregen, "ensure_reference", lambda *args: None)
-    monkeypatch.setattr(module.pregen, "gen_one", lambda *args, **kwargs: b"invalid generated bytes")
+    monkeypatch.setattr(
+        module.pregen, "gen_one", lambda *args, **kwargs: b"invalid generated bytes"
+    )
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
-    monkeypatch.setattr(sys, "argv", ["generate_one.py", "--sci", "Calypte anna",
-                                    "--com", "Anna", "--force"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["generate_one.py", "--sci", "Calypte anna", "--com", "Anna", "--force"],
+    )
     assert module.main() == 1
     assert path.read_bytes() == old
     assert (tmp_path / "raw" / path.name).read_bytes() == b"invalid generated bytes"
     import json
+
     state = json.loads((tmp_path / "state.json").read_text())
     assert state["ok"] is False
     assert state["running"] is False
@@ -407,7 +493,9 @@ def test_on_demand_invalid_generation_keeps_public_image_and_failure_state(tmp_p
 
 
 @pytest.mark.parametrize("name", ["pregen", "cutout", "generate_one"])
-def test_production_writer_rejects_symlink_destination(name, tmp_path, monkeypatch, modules):
+def test_production_writer_rejects_symlink_destination(
+    name, tmp_path, monkeypatch, modules
+):
     path, publish = writer(name, tmp_path, monkeypatch, modules)
     target = tmp_path / "private.png"
     old = png_bytes(bird_image())
@@ -439,9 +527,15 @@ def test_web_runtime_can_replace_station_owned_group_writable_art(tmp_path):
     os.chown(path, 12001, 12002)
     path.chmod(0o664)
     code = "from PIL import Image; from image_files import save_png_atomic; import sys; save_png_atomic(Image.new('RGB',(7,9),'blue'),sys.argv[1])"
-    result = subprocess.run([sys.executable, "-c", code, str(path)],
-                            env={**os.environ, "PYTHONPATH": str(SCRIPTS)},
-                            user=12002, group=12002, extra_groups=[], capture_output=True, text=True)
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(path)],
+        env={**os.environ, "PYTHONPATH": str(SCRIPTS)},
+        user=12002,
+        group=12002,
+        extra_groups=[],
+        capture_output=True,
+        text=True,
+    )
     assert result.returncode == 0, result.stderr
     assert path.stat().st_gid == 12002
     assert stat.S_IMODE(path.stat().st_mode) == 0o664
@@ -464,14 +558,21 @@ def test_station_owner_outside_web_group_can_regenerate_shared_art(tmp_path):
     path.write_bytes(png_bytes(bird_image()))
     os.chown(path, 12001, 12002)
     path.chmod(0o664)
-    code = ("from PIL import Image; from image_files import save_png_atomic; import sys; "
-            "Image.open(sys.argv[1]).load(); "
-            "save_png_atomic(Image.new('RGB',(7,9),'blue'),sys.argv[1])")
+    code = (
+        "from PIL import Image; from image_files import save_png_atomic; import sys; "
+        "Image.open(sys.argv[1]).load(); "
+        "save_png_atomic(Image.new('RGB',(7,9),'blue'),sys.argv[1])"
+    )
     for uid, gid, groups in [(12001, 12001, []), (12002, 12002, [12001])]:
-        result = subprocess.run([sys.executable, "-c", code, str(path)],
-                                env={**os.environ, "PYTHONPATH": str(SCRIPTS)},
-                                user=uid, group=gid, extra_groups=groups,
-                                capture_output=True, text=True)
+        result = subprocess.run(
+            [sys.executable, "-c", code, str(path)],
+            env={**os.environ, "PYTHONPATH": str(SCRIPTS)},
+            user=uid,
+            group=gid,
+            extra_groups=groups,
+            capture_output=True,
+            text=True,
+        )
         assert result.returncode == 0, result.stderr
         assert stat.S_IMODE(path.stat().st_mode) == 0o664
         with Image.open(path) as image:
@@ -487,8 +588,13 @@ def php_endpoint(tmp_path, prepend="", extra_env=None):
     station = tmp_path / "station"
     api = station / "avian/api"
     api.mkdir(parents=True)
-    for name in ("cutout.php", "admin-auth.php", "admin-state.php", "educator-state.php",
-                 "bundle-runtime.php"):
+    for name in (
+        "cutout.php",
+        "admin-auth.php",
+        "admin-state.php",
+        "educator-state.php",
+        "bundle-runtime.php",
+    ):
         shutil.copy2(ROOT / "avian/api" / name, api / name)
     (station / "avian/assets/illustrations").mkdir(parents=True)
     frontend = station / "avian/frontend"
@@ -506,24 +612,40 @@ def php_endpoint(tmp_path, prepend="", extra_env=None):
         reserved.bind(("127.0.0.1", 0))
         port = reserved.getsockname()[1]
     with (tmp_path / "php.log").open("w+") as log:
-        process = subprocess.Popen([php, "-d", f"auto_prepend_file={prepend_path}",
-                                    "-S", f"127.0.0.1:{port}", "-t", str(station)],
-                                   env={**os.environ,
-                                        "AVIAN_BUNDLE_ROOT": str(tmp_path / "bundles"),
-                                        "AVIAN_GENERATION_LOCK": str(generation_lock),
-                                        "AVIAN_ART_REVISION_STATE": str(revision),
-                                        **(extra_env or {})}, stdout=log, stderr=log)
+        process = subprocess.Popen(
+            [
+                php,
+                "-d",
+                f"auto_prepend_file={prepend_path}",
+                "-S",
+                f"127.0.0.1:{port}",
+                "-t",
+                str(station),
+            ],
+            env={
+                **os.environ,
+                "AVIAN_BUNDLE_ROOT": str(tmp_path / "bundles"),
+                "AVIAN_GENERATION_LOCK": str(generation_lock),
+                "AVIAN_ART_REVISION_STATE": str(revision),
+                **(extra_env or {}),
+            },
+            stdout=log,
+            stderr=log,
+        )
         try:
             for _ in range(100):
                 try:
-                    with socket.create_connection(("127.0.0.1", port), timeout=.1):
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.1):
                         break
                 except OSError:
                     if process.poll() is not None:
                         log.seek(0)
                         pytest.fail(log.read())
-                    time.sleep(.02)
-            yield station, f"http://127.0.0.1:{port}/avian/api/cutout.php?sci=Calypte+anna"
+                    time.sleep(0.02)
+            yield (
+                station,
+                f"http://127.0.0.1:{port}/avian/api/cutout.php?sci=Calypte+anna",
+            )
         finally:
             process.terminate()
             process.wait(5)
@@ -531,7 +653,7 @@ def php_endpoint(tmp_path, prepend="", extra_env=None):
 
 # Swap the file when PHP opens it, after the path-size lookup. Run the actual
 # endpoint unchanged so the assertion covers its real headers and response.
-SWAP_ON_OPEN = r'''<?php
+SWAP_ON_OPEN = r"""<?php
 class PublicationFiles {
     public $context;
     private $handle;
@@ -573,7 +695,7 @@ class PublicationFiles {
 }
 stream_wrapper_unregister('file');
 stream_wrapper_register('file', PublicationFiles::class);
-'''
+"""
 
 
 def test_php_content_length_and_bytes_follow_same_opened_version(tmp_path):
@@ -581,7 +703,10 @@ def test_php_content_length_and_bytes_follow_same_opened_version(tmp_path):
     new = png_bytes(Image.effect_noise((130, 120), 50).convert("RGB"))
     replacement = tmp_path / "replacement.png"
     replacement.write_bytes(new)
-    with php_endpoint(tmp_path, SWAP_ON_OPEN, {"REPLACEMENT": str(replacement)}) as (station, url):
+    with php_endpoint(tmp_path, SWAP_ON_OPEN, {"REPLACEMENT": str(replacement)}) as (
+        station,
+        url,
+    ):
         (station / "avian/assets/illustrations/calypte-anna.png").write_bytes(old)
         with urllib.request.urlopen(url, timeout=5) as response:
             body = response.read()
@@ -594,10 +719,13 @@ def test_php_content_length_and_bytes_follow_same_opened_version(tmp_path):
 
 
 @pytest.mark.parametrize("failure", ["FAIL_IMAGE_OPEN", "FAIL_IMAGE_STAT"])
-def test_php_failed_image_open_or_stat_is_not_successful_image_response(tmp_path, failure):
+def test_php_failed_image_open_or_stat_is_not_successful_image_response(
+    tmp_path, failure
+):
     with php_endpoint(tmp_path, SWAP_ON_OPEN, {failure: "1"}) as (station, url):
         (station / "avian/assets/illustrations/calypte-anna.png").write_bytes(
-            png_bytes(Image.effect_noise((80, 80), 50)))
+            png_bytes(Image.effect_noise((80, 80), 50))
+        )
         with pytest.raises(urllib.error.HTTPError) as failed:
             urllib.request.urlopen(url, timeout=5)
         assert failed.value.code == 500
@@ -606,7 +734,7 @@ def test_php_failed_image_open_or_stat_is_not_successful_image_response(tmp_path
 
 # Only Wikipedia transport is faked. The real endpoint still applies its
 # authorization and detection checks before running the supplied rembg fixture.
-WIKIPEDIA_FIXTURE = r'''<?php
+WIKIPEDIA_FIXTURE = r"""<?php
 class WikipediaFixture {
     public $context;
     private $data;
@@ -627,12 +755,12 @@ class WikipediaFixture {
 }
 stream_wrapper_unregister('https');
 stream_wrapper_register('https', WikipediaFixture::class);
-'''
+"""
 
 
 # Fault only the final GD write. rembg still creates a valid PNG, and all
 # endpoint validation/publication operations execute unchanged.
-FAIL_GD_WRITE = r'''
+FAIL_GD_WRITE = r"""
 class LimitedImageWrites {
     public $context;
     private $handle;
@@ -693,26 +821,41 @@ class LimitedImageWrites {
 }
 stream_wrapper_unregister('file');
 stream_wrapper_register('file', LimitedImageWrites::class);
-'''
+"""
 
 
-@pytest.mark.parametrize("outcome", ["malformed", "valid", "rename-failed", "gd-write-failed"])
+@pytest.mark.parametrize(
+    "outcome", ["malformed", "valid", "rename-failed", "gd-write-failed"]
+)
 def test_php_dynamic_output_is_decoded_before_publication(tmp_path, outcome):
-    if (not Path('/.dockerenv').is_file()
-            or os.environ.get('AVIAN_PUBLICATION_CONTAINER') != '1'):
+    if (
+        not Path("/.dockerenv").is_file()
+        or os.environ.get("AVIAN_PUBLICATION_CONTAINER") != "1"
+    ):
         pytest.skip("requires pre-provisioned disposable publication container")
     import sqlite3
-    assert Path('/usr/local/bin/rembg-cli').is_file()
-    assert Path('/var/lib/avian-visitors/admin-auth.state').is_file()
+
+    assert Path("/usr/local/bin/rembg-cli").is_file()
+    assert Path("/var/lib/avian-visitors/admin-auth.state").is_file()
     source = tmp_path / "source.png"
     source.write_bytes(png_bytes(Image.effect_noise((100, 110), 50).convert("RGB")))
     output = tmp_path / "output.png"
-    output.write_bytes(b"malformed" * 300 if outcome == "malformed" else source.read_bytes())
+    output.write_bytes(
+        b"malformed" * 300 if outcome == "malformed" else source.read_bytes()
+    )
     location = tmp_path / "output-location"
-    prepend = WIKIPEDIA_FIXTURE + (FAIL_GD_WRITE if outcome == "gd-write-failed" else "")
-    with php_endpoint(tmp_path, prepend,
-                      {"SOURCE_PNG": str(source), "OUTPUT_PNG": str(output),
-                       "OUTPUT_LOCATION": str(location)}) as (station, url):
+    prepend = WIKIPEDIA_FIXTURE + (
+        FAIL_GD_WRITE if outcome == "gd-write-failed" else ""
+    )
+    with php_endpoint(
+        tmp_path,
+        prepend,
+        {
+            "SOURCE_PNG": str(source),
+            "OUTPUT_PNG": str(output),
+            "OUTPUT_LOCATION": str(location),
+        },
+    ) as (station, url):
         scripts = station / "scripts"
         scripts.mkdir()
         with sqlite3.connect(scripts / "birds.db") as database:
@@ -742,5 +885,7 @@ def test_php_dynamic_output_is_decoded_before_publication(tmp_path, outcome):
                 assert not (cache / "calypte-anna.png").exists()
         assert Path(location.read_text()).parent == cache
         assert sorted(p.name for p in cache.iterdir()) == (
-            [".cutout.lock"] if outcome in ("malformed", "gd-write-failed")
-            else [".cutout.lock", "calypte-anna.png"])
+            [".cutout.lock"]
+            if outcome in ("malformed", "gd-write-failed")
+            else [".cutout.lock", "calypte-anna.png"]
+        )

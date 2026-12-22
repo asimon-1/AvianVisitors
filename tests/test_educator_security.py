@@ -8,7 +8,6 @@ import subprocess
 import tempfile
 import unittest
 
-
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
@@ -29,7 +28,9 @@ class EducatorSecurityTests(unittest.TestCase):
         self.assertIn("Existing Educators state is unsafe or malformed", control)
         self.assertEqual(control.count('rm -f -- "$PROFILE_STATE"'), 1)
         import_rollback = control[
-            control.index("rollback_restore()") : control.index("discard_restore_rollback()")
+            control.index("rollback_restore()") : control.index(
+                "discard_restore_rollback()"
+            )
         ]
         self.assertIn('[ "$restore_mode" = restore-import ]', import_rollback)
         self.assertIn('[ "$PROFILE_ENABLED:$PROFILE_EPOCH" = 0:0 ]', import_rollback)
@@ -59,11 +60,15 @@ class EducatorSecurityTests(unittest.TestCase):
 
     def test_caddy_keeps_public_stream_route_and_only_adds_reviewed_entrypoints(self):
         caddy = self.read("scripts/update_caddyfile.sh")
-        stream = caddy[caddy.index("  @stream path") : caddy.index("  handle /By_Date/*")]
+        stream = caddy[
+            caddy.index("  @stream path") : caddy.index("  handle /By_Date/*")
+        ]
         self.assertIn("reverse_proxy @directLocal localhost:8000", stream)
         self.assertIn("$stream_guard", stream)
         self.assertNotIn("educator", stream.lower())
-        allowlist = caddy[caddy.index("@unknownAvianApi") : caddy.index("handle @unknownAvianApi")]
+        allowlist = caddy[
+            caddy.index("@unknownAvianApi") : caddy.index("handle @unknownAvianApi")
+        ]
         for endpoint in (
             "/avian/api/educators.php",
             "/avian/api/educator-audio.php",
@@ -142,8 +147,9 @@ class EducatorSecurityTests(unittest.TestCase):
         self.assertIn("timedatectl show --value --property=Timezone", birdnet)
 
         status_path = control[
-            control.index('if [ "$action" = status ]') :
-            control.index('# Updates only migrate an already-enabled profile')
+            control.index('if [ "$action" = status ]') : control.index(
+                "# Updates only migrate an already-enabled profile"
+            )
         ]
         self.assertIn("inspect_profile_storage_readonly", status_path)
         self.assertNotIn("ensure_runtime_layout", status_path)
@@ -151,8 +157,9 @@ class EducatorSecurityTests(unittest.TestCase):
         self.assertNotIn("run_store", status_path)
 
         refresh_path = control[
-            control.index('if [ "$action" = refresh-install ]') :
-            control.index('# Disable is also a no-op')
+            control.index('if [ "$action" = refresh-install ]') : control.index(
+                "# Disable is also a no-op"
+            )
         ]
         self.assertLess(
             refresh_path.index('open_lock "$PROFILE_LOCK"'),
@@ -270,9 +277,7 @@ class EducatorSecurityTests(unittest.TestCase):
 
             auth_off = environment.copy()
             auth_off["AV_REQUIRE_AUTH"] = "0"
-            result = self.run_endpoint(
-                "avian/api/educator-audio.php", direct, auth_off
-            )
+            result = self.run_endpoint("avian/api/educator-audio.php", direct, auth_off)
             self.assertIn("STATUS=403", result.stderr)
 
             check_cases = (

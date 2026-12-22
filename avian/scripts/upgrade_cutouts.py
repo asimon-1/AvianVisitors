@@ -15,7 +15,9 @@ Usage:
 Needs:  pip install rembg onnxruntime scipy pillow numpy
 The first run downloads the BiRefNet model (~1GB) to ~/.u2net/.
 """
+
 from __future__ import annotations
+
 import argparse
 import json
 import re
@@ -25,8 +27,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-CREAM_TOL = 11   # near-paper distance (matches the repo cutout pipeline)
-PLUMAGE = 18     # beyond this distance from paper counts as inked body
+CREAM_TOL = 11  # near-paper distance (matches the repo cutout pipeline)
+PLUMAGE = 18  # beyond this distance from paper counts as inked body
 PI_TARGET_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*@[A-Za-z0-9][A-Za-z0-9._:-]*$")
 PATH_PART_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
@@ -45,8 +47,14 @@ def birefnet_cut(src: Path, dst: Path, sess) -> None:
     arr = np.asarray(im)
     h, w, _ = arr.shape
     a = np.asarray(remove(im, session=sess))[:, :, 3]
-    corners = np.concatenate([arr[:15, :15].reshape(-1, 3), arr[:15, -15:].reshape(-1, 3),
-                              arr[-15:, :15].reshape(-1, 3), arr[-15:, -15:].reshape(-1, 3)])
+    corners = np.concatenate(
+        [
+            arr[:15, :15].reshape(-1, 3),
+            arr[:15, -15:].reshape(-1, 3),
+            arr[-15:, :15].reshape(-1, 3),
+            arr[-15:, -15:].reshape(-1, 3),
+        ]
+    )
     paper = np.median(corners, axis=0)
     dist = np.sqrt(((arr - paper) ** 2).sum(2))
     passable = (a < 100) | (dist < CREAM_TOL)
@@ -69,19 +77,25 @@ def birefnet_cut(src: Path, dst: Path, sess) -> None:
     L, m = ndimage.label(solid)
     if m > 1:
         sizes = ndimage.sum(np.ones_like(L), L, range(1, m + 1))
-        solid = (L == int(np.argmax(sizes)) + 1)
+        solid = L == int(np.argmax(sizes)) + 1
     inside = ndimage.binary_erosion(solid, iterations=2)
-    af = a.copy(); af[inside] = 255; af[~solid] = 0
-    af = np.maximum(np.asarray(Image.fromarray(af).filter(ImageFilter.GaussianBlur(0.4))),
-                    (inside * 255).astype(np.uint8))
+    af = a.copy()
+    af[inside] = 255
+    af[~solid] = 0
+    af = np.maximum(
+        np.asarray(Image.fromarray(af).filter(ImageFilter.GaussianBlur(0.4))),
+        (inside * 255).astype(np.uint8),
+    )
     af[~solid] = 0
     rgba = np.dstack([arr, af]).astype(np.uint8)
     fg = af > 40
     ys, xs = np.where(fg)
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
     pad = round(0.03 * max(y1 - y0, x1 - x0))
-    y0 = max(0, y0 - pad); x0 = max(0, x0 - pad)
-    y1 = min(h, y1 + pad); x1 = min(w, x1 + pad)
+    y0 = max(0, y0 - pad)
+    x0 = max(0, x0 - pad)
+    y1 = min(h, y1 + pad)
+    x1 = min(w, x1 + pad)
     Image.fromarray(rgba[y0:y1, x0:x1], "RGBA").save(dst)
 
 
@@ -94,9 +108,14 @@ def validate_target(value: str) -> str:
 def validate_repo(value: str) -> str:
     repo = value.rstrip("/")
     parts = repo.split("/")
-    if (not repo or repo.startswith("/") or any(
+    if (
+        not repo
+        or repo.startswith("/")
+        or any(
             part in ("", ".", "..") or not PATH_PART_RE.fullmatch(part)
-            for part in parts)):
+            for part in parts
+        )
+    ):
         raise ValueError("--repo must be a safe relative path")
     return repo
 
@@ -122,12 +141,20 @@ def read_remote(pi: str, path: str) -> bytes:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--pi", required=True, metavar="USER@HOST",
-                    help="ssh target for the Pi (e.g. pi@birdnet.local)")
-    ap.add_argument("--repo", default="BirdNET-Pi",
-                    help="repo dir on the Pi, relative to its $HOME (default BirdNET-Pi)")
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--pi",
+        required=True,
+        metavar="USER@HOST",
+        help="ssh target for the Pi (e.g. pi@birdnet.local)",
+    )
+    ap.add_argument(
+        "--repo",
+        default="BirdNET-Pi",
+        help="repo dir on the Pi, relative to its $HOME (default BirdNET-Pi)",
+    )
     args = ap.parse_args()
 
     try:
@@ -140,11 +167,14 @@ def main() -> int:
     base = f"{repo}/avian/assets/illustrations"
 
     try:
-        from rembg import new_session  # noqa: F401
         import scipy  # noqa: F401
+        from rembg import new_session
     except ImportError as e:
-        print(f"error: missing dependency ({e.name}). Run:\n"
-              "    pip install rembg onnxruntime scipy pillow numpy", file=sys.stderr)
+        print(
+            f"error: missing dependency ({e.name}). Run:\n"
+            "    pip install rembg onnxruntime scipy pillow numpy",
+            file=sys.stderr,
+        )
         return 2
 
     try:
@@ -161,6 +191,7 @@ def main() -> int:
     print(f"{len(slugs)} instant cutout(s) to upgrade: {', '.join(slugs)}")
 
     from rembg import new_session
+
     sess = new_session("birefnet-general")
 
     tmp = Path(tempfile.mkdtemp(prefix="av-upgrade-"))
@@ -203,13 +234,17 @@ def main() -> int:
     # locks generation, invalidates the durable content journal, fsyncs each
     # replacement, rebuilds masks through the inherited lock, and only then
     # publishes cuts.json. Keep this workstation process limited to staging.
-    remote = (f"cd -- {shlex.quote(repo)}"
-              f" && {{ test -x birdnet/bin/python3 && P=birdnet/bin/python3 || P=python3; }}"
-              f" && $P avian/scripts/install_upgraded_cutouts.py "
-              f"{' '.join(shlex.quote(s) for s in done)}")
+    remote = (
+        f"cd -- {shlex.quote(repo)}"
+        f" && {{ test -x birdnet/bin/python3 && P=birdnet/bin/python3 || P=python3; }}"
+        f" && $P avian/scripts/install_upgraded_cutouts.py "
+        f"{' '.join(shlex.quote(s) for s in done)}"
+    )
     if subprocess.run(["ssh", pi, remote]).returncode != 0:
-        print("error: remote install failed (staged files remain in .upgrade-stage; rerun after fixing)",
-              file=sys.stderr)
+        print(
+            "error: remote install failed (staged files remain in .upgrade-stage; rerun after fixing)",
+            file=sys.stderr,
+        )
         return 1
 
     print(f"done: {len(done)} upgraded" + (f", {len(failed)} failed" if failed else ""))

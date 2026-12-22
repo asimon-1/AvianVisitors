@@ -7,24 +7,15 @@ from pathlib import Path
 
 from PIL import Image
 
-
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = "aphelocoma-woodhouseii-2"
 FLIGHT = ROOT / "avian/assets/illustrations" / f"{SLUG}.png"
 PERCHED = ROOT / "avian/assets/illustrations/aphelocoma-woodhouseii.png"
 FRONTEND = ROOT / "avian/frontend"
-GOOD_RGBA_SHA256 = (
-    "8f0529a8389a1254688b4ddf640694b2847658a115dfb20fddf5831dead65296"
-)
-BROKEN_RGBA_SHA256 = (
-    "86866be86c952f0bffbb2a8c6db934d610cfd375812cf4de9feb24b15c740b82"
-)
-PERCHED_FILE_SHA256 = (
-    "c6961952f92ba7cacc242daf95392f8f0f291767a11f3306ffe1fa37ee3851fa"
-)
-MASK_BITS_SHA256 = (
-    "4b2da671855cef4dee9c61d71c95bb20e3e0ed9e780897ab1ce3ef1e7240a347"
-)
+GOOD_RGBA_SHA256 = "8f0529a8389a1254688b4ddf640694b2847658a115dfb20fddf5831dead65296"
+BROKEN_RGBA_SHA256 = "86866be86c952f0bffbb2a8c6db934d610cfd375812cf4de9feb24b15c740b82"
+PERCHED_FILE_SHA256 = "c6961952f92ba7cacc242daf95392f8f0f291767a11f3306ffe1fa37ee3851fa"
+MASK_BITS_SHA256 = "4b2da671855cef4dee9c61d71c95bb20e3e0ed9e780897ab1ce3ef1e7240a347"
 
 
 def file_sha256(path):
@@ -90,9 +81,7 @@ def test_cache_revision_is_narrow_and_reaches_every_image_builder():
     assert re.search(r"var SKETCH_VERSION = '[^']+'", apt)
     assert re.search(r"var IMG_VERSION = '[^']+'", apt)
     assert re.search(r"var TABLE_VERSION = '[^']+'", apt)
-    revisions = re.search(
-        r"var ART_REVISIONS = \{(?P<body>.*?)\n  \};", apt, re.S
-    )
+    revisions = re.search(r"var ART_REVISIONS = \{(?P<body>.*?)\n  \};", apt, re.DOTALL)
     assert revisions
     revision_map = dict(
         re.findall(r"'([^']+)'\s*:\s*'([^']+)'", revisions.group("body"))
@@ -103,13 +92,16 @@ def test_cache_revision_is_narrow_and_reaches_every_image_builder():
     # still adds the narrow per-species revision inside that shared cache key.
     assert apt.count("./avian/api/cutout.php?sci=") == 1
     assert "ACTIVE_BUNDLE.contentRevision + '-' + artRevision(sci, fallback)" in apt
-    assert "base += '&v=' + encodeURIComponent(activeArtRevision(sci, version || SKETCH_VERSION));" in apt
+    assert (
+        "base += '&v=' + encodeURIComponent(activeArtRevision(sci, version || SKETCH_VERSION));"
+        in apt
+    )
     assert "return defaultCutoutSrc(sci, pose, IMG_VERSION, commonName);" in apt
     assert "var sketchSrc = defaultCutoutSrc(s.sci, 1, SKETCH_VERSION, s.com);" in apt
     assert "return defaultCutoutSrc(sci, +pose || 1, SKETCH_VERSION, com);" in apt
     # HTML interpolation must remain escaped; DOM image.src assignments use
     # the raw URL. Do not reinstate the old unescaped image-builder assertion.
-    assert 'src="\' + escHtml(imageSrc) + \'' in apt
+    assert "src=\"' + escHtml(imageSrc) + '" in apt
     assert "var q = '?v=' + TABLE_VERSION" in apt
     assert re.search(r'<script src="\./apt\.js\?v=[^"]+"></script>', index)
 

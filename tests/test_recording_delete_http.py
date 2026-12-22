@@ -1,12 +1,9 @@
 """Run only in an explicitly opted-in, disposable Linux container."""
 
 import base64
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 import grp
 import json
 import os
-from pathlib import Path
 import pwd
 import shutil
 import socket
@@ -16,10 +13,16 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ENABLED = Path("/.dockerenv").exists() and os.environ.get("AVIAN_DELETE_HTTP_TEST") == "1" and os.geteuid() == 0
+ENABLED = (
+    Path("/.dockerenv").exists()
+    and os.environ.get("AVIAN_DELETE_HTTP_TEST") == "1"
+    and os.geteuid() == 0
+)
 
 
 @contextmanager
@@ -46,7 +49,13 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
         cls.audio.mkdir(parents=True)
         for name in ("scripts", "avian/api"):
             (cls.repo / name).mkdir(parents=True, exist_ok=True)
-        for name in ("scripts/play.php", "scripts/species_tools.php", "scripts/common.php", "scripts/recording_delete.php", "scripts/delete_recordings.py"):
+        for name in (
+            "scripts/play.php",
+            "scripts/species_tools.php",
+            "scripts/common.php",
+            "scripts/recording_delete.php",
+            "scripts/delete_recordings.py",
+        ):
             shutil.copyfile(ROOT / name, cls.repo / name)
         shutil.copytree(ROOT / "avian/api", cls.repo / "avian/api", dirs_exist_ok=True)
         (cls.repo / "play.php").symlink_to("scripts/play.php")
@@ -60,17 +69,30 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
         lock.touch()
         os.chown(lock, 0, grp.getgrnam("caddy").gr_gid)
         lock.chmod(0o660)
-        cls.verifier = subprocess.check_output(["php", "-r", "echo password_hash('TestPassword12', PASSWORD_BCRYPT, ['cost' => 14]);"], text=True)
+        cls.verifier = subprocess.check_output(
+            [
+                "php",
+                "-r",
+                "echo password_hash('TestPassword12', PASSWORD_BCRYPT, ['cost' => 14]);",
+            ],
+            text=True,
+        )
         cls.state = cls.state_dir / "admin-auth.state"
         cls.set_policy(0)
-        shutil.copyfile(ROOT / "scripts/admin_control.sh", "/usr/local/sbin/avian-admin-control")
+        shutil.copyfile(
+            ROOT / "scripts/admin_control.sh", "/usr/local/sbin/avian-admin-control"
+        )
         Path("/usr/local/sbin/avian-admin-control").chmod(0o755)
         policy = Path("/etc/sudoers.d/avian-deletion-test")
-        policy.write_text("caddy ALL=(root) NOPASSWD: /usr/local/sbin/avian-admin-control *\n")
+        policy.write_text(
+            "caddy ALL=(root) NOPASSWD: /usr/local/sbin/avian-admin-control *\n"
+        )
         policy.chmod(0o440)
         cls.db = cls.repo / "scripts/birds.db"
         with database(cls.db) as db:
-            db.execute("CREATE TABLE detections (Date, Time, Sci_Name, Com_Name, File_Name, Confidence REAL)")
+            db.execute(
+                "CREATE TABLE detections (Date, Time, Sci_Name, Com_Name, File_Name, Confidence REAL)"
+            )
         for directory, dirs, files in os.walk(cls.home):
             os.chown(directory, cls.uid, cls.gid)
             for name in files:
@@ -80,7 +102,22 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         cls.base = f"http://127.0.0.1:{port}"
-        cls.server = subprocess.Popen(["runuser", "-u", "caddy", "--", "php", "-S", f"127.0.0.1:{port}", "-t", str(cls.repo)], cwd=cls.repo, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.server = subprocess.Popen(
+            [
+                "runuser",
+                "-u",
+                "caddy",
+                "--",
+                "php",
+                "-S",
+                f"127.0.0.1:{port}",
+                "-t",
+                str(cls.repo),
+            ],
+            cwd=cls.repo,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         cls.addClassCleanup(cls.stop_server)
         for _ in range(100):
             try:
@@ -107,7 +144,9 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
         with database(self.db) as db:
             db.execute("PRAGMA journal_mode=DELETE")
             db.execute("DELETE FROM detections")
-            db.execute("INSERT INTO detections VALUES ('2026-10-22', '12:00:00', 'A b', 'Bird', 'bird.wav', 0.85)")
+            db.execute(
+                "INSERT INTO detections VALUES ('2026-10-22', '12:00:00', 'A b', 'Bird', 'bird.wav', 0.85)"
+            )
         self.relative = "2026-10-22/Bird/bird.wav"
         self.file = self.audio / self.relative
         self.file.parent.mkdir(parents=True, exist_ok=True)
@@ -116,14 +155,30 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
             os.chown(item, self.uid, self.gid)
         self.file.parent.chmod(0o755)
 
-    def request(self, endpoint="/play.php?deletefile=1", body=None, method="POST", authenticated=True, headers=None):
+    def request(
+        self,
+        endpoint="/play.php?deletefile=1",
+        body=None,
+        method="POST",
+        authenticated=True,
+        headers=None,
+    ):
         request_headers = {"Content-Type": "application/json", "X-Avian-Action": "1"}
         if authenticated:
-            request_headers["Authorization"] = "Basic " + base64.b64encode(b"birdnet:TestPassword12").decode()
+            request_headers["Authorization"] = (
+                "Basic " + base64.b64encode(b"birdnet:TestPassword12").decode()
+            )
         if headers:
             request_headers.update(headers)
-        data = json.dumps(body if body is not None else {"file": self.relative}).encode()
-        request = urllib.request.Request(self.base + endpoint, data=data if method == "POST" else None, headers=request_headers, method=method)
+        data = json.dumps(
+            body if body is not None else {"file": self.relative}
+        ).encode()
+        request = urllib.request.Request(
+            self.base + endpoint,
+            data=data if method == "POST" else None,
+            headers=request_headers,
+            method=method,
+        )
         try:
             response = urllib.request.urlopen(request, timeout=15)
         except urllib.error.HTTPError as error:
@@ -134,25 +189,33 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
     def assert_preserved(self):
         self.assertEqual(self.file.read_bytes(), b"audio")
         with database(self.db) as db:
-            self.assertEqual(db.execute("SELECT count(*) FROM detections").fetchone()[0], 1)
+            self.assertEqual(
+                db.execute("SELECT count(*) FROM detections").fetchone()[0], 1
+            )
 
     correction = "/avian/api/mark-incorrect.php"
 
     def api(self, action):
-        status, body = self.request("/avian/api/birdnet-api.php?action=" + action, method="GET")
+        status, body = self.request(
+            "/avian/api/birdnet-api.php?action=" + action, method="GET"
+        )
         self.assertEqual(status, 200, body)
         return json.loads(body)
 
     def selection(self):
         row = self.api("species&sci=A%20b")["detections"][0]
-        self.assertIn("correction_key", row, "the recording has no stale-selection guard")
+        self.assertIn(
+            "correction_key", row, "the recording has no stale-selection guard"
+        )
         return {"id": row["detection_id"], "key": row["correction_key"]}
 
     def test_correction_removes_only_selected_detection_and_keeps_media(self):
         with database(self.db) as db:
             db.execute("INSERT INTO detections SELECT * FROM detections")
         selected = self.selection()
-        status, body = self.request(self.correction, selected, headers={"Origin": self.base})
+        status, body = self.request(
+            self.correction, selected, headers={"Origin": self.base}
+        )
         self.assertEqual(status, 200, body)
         self.assertEqual(self.file.read_bytes(), b"audio")
         left = self.api("species&sci=A%20b")["detections"]
@@ -166,7 +229,9 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
         selected = self.selection()
         with database(self.db) as db:
             db.execute("DELETE FROM detections")
-            db.execute("INSERT INTO detections VALUES ('2026-10-22','12:00:01','A b','Bird','bird.wav',0.85)")
+            db.execute(
+                "INSERT INTO detections VALUES ('2026-10-22','12:00:01','A b','Bird','bird.wav',0.85)"
+            )
         self.assertEqual(self.selection()["id"], selected["id"])
         self.assertEqual(self.request(self.correction, selected)[0], 409)
         self.assert_preserved()
@@ -239,10 +304,17 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
             self.assert_preserved()
             self.assertEqual(self.request(self.correction, self.selection())[0], 200)
             with db:
-                self.assertEqual(db.execute("SELECT COUNT(*) FROM avian_detection_sequence").fetchone()[0], 0)
+                self.assertEqual(
+                    db.execute(
+                        "SELECT COUNT(*) FROM avian_detection_sequence"
+                    ).fetchone()[0],
+                    0,
+                )
                 db.execute("INSERT INTO detections SELECT * FROM copy")
                 db.execute("DROP TRIGGER avian_detection_sequence_delete")
-            self.assertNotIn("correction_key", self.api("species&sci=A%20b")["detections"][0])
+            self.assertNotIn(
+                "correction_key", self.api("species&sci=A%20b")["detections"][0]
+            )
         finally:
             db.executescript("""DROP TRIGGER avian_detection_sequence_insert;
                 DROP TRIGGER IF EXISTS avian_detection_sequence_delete;
@@ -252,9 +324,15 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
 
     def test_station_helpers_racing_to_correct_one_row(self):
         selected = json.dumps(self.selection())
+
         def correct(_):
-            return subprocess.run(["/usr/local/sbin/avian-admin-control", "mark-incorrect"],
-                                  input=selected, text=True, capture_output=True).returncode
+            return subprocess.run(
+                ["/usr/local/sbin/avian-admin-control", "mark-incorrect"],
+                input=selected,
+                text=True,
+                capture_output=True,
+            ).returncode
+
         with ThreadPoolExecutor(max_workers=2) as pool:
             self.assertEqual(sorted(pool.map(correct, range(2))), [0, 2])
         self.assertEqual(self.file.read_bytes(), b"audio")
@@ -272,22 +350,30 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
     def test_latest_media_skips_preserved_file_and_spectrogram_after_correction(self):
         with database(self.db) as db:
             for time_of_day, name in (("13:00:00", "aaa.mp3"), ("14:00:00", "zzz.mp3")):
-                db.execute("INSERT INTO detections VALUES ('2026-10-22',?,'Corvus corax','Bird',?,0.9)",
-                           (time_of_day, name))
+                db.execute(
+                    "INSERT INTO detections VALUES ('2026-10-22',?,'Corvus corax','Bird',?,0.9)",
+                    (time_of_day, name),
+                )
                 for suffix in ("", ".png"):
-                    (self.file.parent / (name + suffix)).write_text((name + suffix) * 20)
+                    (self.file.parent / (name + suffix)).write_text(
+                        (name + suffix) * 20
+                    )
         row = self.api("species&sci=Corvus%20corax")["detections"][0]
         selected = {"id": row["detection_id"], "key": row["correction_key"]}
         self.assertEqual(self.request(self.correction, selected)[0], 200)
         for endpoint, suffix in (("recording", ""), ("spectrogram", ".png")):
-            status, body = self.request(f"/avian/api/{endpoint}.php?sci=Corvus%20corax", method="GET")
+            status, body = self.request(
+                f"/avian/api/{endpoint}.php?sci=Corvus%20corax", method="GET"
+            )
             self.assertEqual(status, 200, body)
             self.assertEqual(body, ("aaa.mp3" + suffix) * 20)
             self.assertTrue((self.file.parent / ("zzz.mp3" + suffix)).is_file())
 
     def test_correction_write_failure_keeps_detection(self):
         with database(self.db) as db:
-            db.execute("CREATE TRIGGER refuse BEFORE DELETE ON detections BEGIN SELECT RAISE(ABORT, 'refused'); END")
+            db.execute(
+                "CREATE TRIGGER refuse BEFORE DELETE ON detections BEGIN SELECT RAISE(ABORT, 'refused'); END"
+            )
         try:
             selected = self.selection()
             self.assertEqual(self.request(self.correction, selected)[0], 503)
@@ -299,16 +385,27 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
     def test_correction_gates_and_input_validation(self):
         selected = {"id": 1, "key": "a" * 64}
         self.set_policy(1)
-        self.assertEqual(self.request(self.correction, selected, authenticated=False)[0], 401)
+        self.assertEqual(
+            self.request(self.correction, selected, authenticated=False)[0], 401
+        )
         self.set_policy(0)
-        for headers, expected in (({"Origin": "https://other.test"}, 403),
-                                  ({"Sec-Fetch-Site": "cross-site"}, 403),
-                                  ({"X-Avian-Action": ""}, 403), ({"Content-Type": "text/plain"}, 415)):
-            self.assertEqual(self.request(self.correction, selected, headers=headers)[0], expected)
+        for headers, expected in (
+            ({"Origin": "https://other.test"}, 403),
+            ({"Sec-Fetch-Site": "cross-site"}, 403),
+            ({"X-Avian-Action": ""}, 403),
+            ({"Content-Type": "text/plain"}, 415),
+        ):
+            self.assertEqual(
+                self.request(self.correction, selected, headers=headers)[0], expected
+            )
         self.assertEqual(self.request(self.correction, selected, method="GET")[0], 405)
         self.assertEqual(self.request(self.correction, {"key": "x" * 600})[0], 413)
-        for invalid in ({**selected, "id": "1' text"}, {**selected, "key": "../birds.db"},
-                        {**selected, "species": "A b"}, {**selected, "id": True}):
+        for invalid in (
+            {**selected, "id": "1' text"},
+            {**selected, "key": "../birds.db"},
+            {**selected, "species": "A b"},
+            {**selected, "id": True},
+        ):
             self.assertEqual(self.request(self.correction, invalid)[0], 400)
         self.assert_preserved()
 
@@ -319,27 +416,43 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
         self.assertFalse(self.file.exists())
 
     def test_species_authenticated_post(self):
-        status, body = self.request("/scripts/species_tools.php?delete=1", {"species": "A b"})
+        status, body = self.request(
+            "/scripts/species_tools.php?delete=1", {"species": "A b"}
+        )
         self.assertEqual(status, 200, body)
         self.assertEqual(json.loads(body)["lines"], 1)
 
     def test_unauthenticated_both_endpoints_fail_closed(self):
-        for endpoint in ("/play.php?deletefile=1", "/scripts/species_tools.php?delete=1"):
+        for endpoint in (
+            "/play.php?deletefile=1",
+            "/scripts/species_tools.php?delete=1",
+        ):
             self.assertEqual(self.request(endpoint, authenticated=False)[0], 401)
             self.assert_preserved()
 
     def test_authenticated_get_cannot_delete(self):
-        for endpoint in ("/play.php?deletefile=" + self.relative, "/scripts/species_tools.php?delete=A%20b"):
+        for endpoint in (
+            "/play.php?deletefile=" + self.relative,
+            "/scripts/species_tools.php?delete=A%20b",
+        ):
             self.assertEqual(self.request(endpoint, method="GET")[0], 405)
             self.assert_preserved()
 
     def test_form_post_and_missing_action_header_cannot_delete(self):
-        for headers, status in (({"Content-Type": "application/x-www-form-urlencoded"}, 415), ({"X-Avian-Action": ""}, 403)):
+        for headers, status in (
+            ({"Content-Type": "application/x-www-form-urlencoded"}, 415),
+            ({"X-Avian-Action": ""}, 403),
+        ):
             self.assertEqual(self.request(headers=headers)[0], status)
             self.assert_preserved()
 
     def test_invalid_selection_and_oversized_request(self):
-        for body, expected in (({"file": []}, 400), ({"species": "A b"}, 400), ({"file": "../birds.db"}, 409), ({"file": "x" * 5000}, 413)):
+        for body, expected in (
+            ({"file": []}, 400),
+            ({"species": "A b"}, 400),
+            ({"file": "../birds.db"}, 409),
+            ({"file": "x" * 5000}, 413),
+        ):
             status, result = self.request(body=body)
             self.assertEqual(status, expected, result)
             self.assert_preserved()
@@ -350,22 +463,42 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
         self.assert_preserved()
 
     def test_helper_rejects_extra_arguments_and_root_execution(self):
-        response = subprocess.run(["/usr/local/sbin/avian-admin-control", "delete-recordings", "/etc/passwd"], capture_output=True, text=True)
+        response = subprocess.run(
+            ["/usr/local/sbin/avian-admin-control", "delete-recordings", "/etc/passwd"],
+            capture_output=True,
+            text=True,
+        )
         self.assertNotEqual(response.returncode, 0)
-        response = subprocess.run(["python3", str(self.repo / "scripts/delete_recordings.py"), str(self.db), str(self.audio)], input=json.dumps({"file": self.relative}), capture_output=True, text=True)
+        response = subprocess.run(
+            [
+                "python3",
+                str(self.repo / "scripts/delete_recordings.py"),
+                str(self.db),
+                str(self.audio),
+            ],
+            input=json.dumps({"file": self.relative}),
+            capture_output=True,
+            text=True,
+        )
         self.assertNotEqual(response.returncode, 0)
         self.assert_preserved()
 
     def test_root_owned_shifted_file_is_restored_after_database_failure(self):
         shifted = self.audio / "shifted" / self.relative
         shifted.parent.mkdir(parents=True, exist_ok=True)
-        for parent in (shifted.parent, shifted.parent.parent, shifted.parent.parent.parent):
+        for parent in (
+            shifted.parent,
+            shifted.parent.parent,
+            shifted.parent.parent.parent,
+        ):
             os.chown(parent, self.uid, self.gid)
         shifted.write_bytes(b"root-owned shifted audio")
         os.chown(shifted, 0, 0)
         shifted.chmod(0o644)
         with database(self.db) as db:
-            db.execute("CREATE TRIGGER refuse BEFORE DELETE ON detections BEGIN SELECT RAISE(ABORT, 'refused'); END")
+            db.execute(
+                "CREATE TRIGGER refuse BEFORE DELETE ON detections BEGIN SELECT RAISE(ABORT, 'refused'); END"
+            )
         try:
             status, body = self.request()
             self.assertEqual(status, 409, body)

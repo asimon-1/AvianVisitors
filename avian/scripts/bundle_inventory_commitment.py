@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Canonical commitment for a manifest-ordered bundle object inventory."""
+
 from __future__ import annotations
 
 import hashlib
 import re
-
 
 DOMAIN = b"avian-bundle-object-inventory-v1\0"
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -52,11 +52,13 @@ def manifest_inventory(manifest: dict) -> list[dict]:
         for pose in poses:
             if not isinstance(pose, dict):
                 raise InventoryCommitmentError("manifest pose inventory is invalid")
-            result.append({
-                "file": pose.get("file"),
-                "sha256": pose.get("sha256"),
-                "bytes": pose.get("bytes"),
-            })
+            result.append(
+                {
+                    "file": pose.get("file"),
+                    "sha256": pose.get("sha256"),
+                    "bytes": pose.get("bytes"),
+                }
+            )
     return result
 
 

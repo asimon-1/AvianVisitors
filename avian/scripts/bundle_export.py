@@ -7,6 +7,7 @@ Every source PNG is decoded and re-encoded into the hosted canonical form while
 an exclusive generation lock holds the local library still and serializes CLI
 exports on memory-constrained stations.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,9 +26,9 @@ import tempfile
 import warnings
 import zipfile
 import zlib
+from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import BinaryIO, Iterator, Sequence
-
+from typing import BinaryIO
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_ILLUSTRATIONS = ROOT / "avian/assets/illustrations"
@@ -114,11 +115,18 @@ def _directory(value: object, label: str) -> Path:
 def _identity(info: os.stat_result) -> tuple[int, int, int, int, int]:
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
+
 @contextlib.contextmanager
-def _open_regular(path: Path, label: str, limit: int) -> Iterator[tuple[BinaryIO, os.stat_result]]:
+def _open_regular(
+    path: Path, label: str, limit: int
+) -> Iterator[tuple[BinaryIO, os.stat_result]]:
     try:
         before = path.lstat()
-        if stat.S_ISLNK(before.st_mode) or not stat.S_ISREG(before.st_mode) or before.st_nlink != 1:
+        if (
+            stat.S_ISLNK(before.st_mode)
+            or not stat.S_ISREG(before.st_mode)
+            or before.st_nlink != 1
+        ):
             raise ExportError(f"{label} must be a regular non-symlink file")
         flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
         descriptor = os.open(path, flags)
@@ -210,7 +218,12 @@ def _add_taxon(
             raise ExportError(f"{label} maps one filename slug to multiple species")
         if current[1] is None and common_name is not None:
             mapping[slug] = (name, common_name)
-        elif current[1] is not None and common_name is not None and current[1] != common_name and not preserve_existing:
+        elif (
+            current[1] is not None
+            and common_name is not None
+            and current[1] != common_name
+            and not preserve_existing
+        ):
             raise ExportError(f"{label} contains conflicting common names")
         return
     if len(mapping) >= MAX_TAXONOMY_ENTRIES:
@@ -220,9 +233,15 @@ def _add_taxon(
 
 def _catalog_taxa(path: Path, mapping: dict[str, tuple[str, str | None]]) -> None:
     value = _read_json(path, "taxonomy catalog", MAX_CATALOG_BYTES)
-    if value.get("format") in {FORMAT, "avian-visitors-trusted-taxonomy"} and value.get("format_version") == FORMAT_VERSION:
+    if (
+        value.get("format") in {FORMAT, "avian-visitors-trusted-taxonomy"}
+        and value.get("format_version") == FORMAT_VERSION
+    ):
         sources = [value]
-    elif value.get("format") == "avian-visitors-bundle-catalog" and value.get("format_version") == 1:
+    elif (
+        value.get("format") == "avian-visitors-bundle-catalog"
+        and value.get("format_version") == 1
+    ):
         packs = value.get("packs")
         if not isinstance(packs, list) or len(packs) > 1000:
             raise ExportError("taxonomy catalog packs are invalid")
@@ -239,7 +258,9 @@ def _catalog_taxa(path: Path, mapping: dict[str, tuple[str, str | None]]) -> Non
             raise ExportError("taxonomy catalog species are invalid")
         for bird in species:
             if isinstance(bird, str):
-                _add_taxon(mapping, bird, None, "taxonomy catalog", preserve_existing=True)
+                _add_taxon(
+                    mapping, bird, None, "taxonomy catalog", preserve_existing=True
+                )
             elif isinstance(bird, dict):
                 _add_taxon(
                     mapping,
@@ -254,7 +275,9 @@ def _catalog_taxa(path: Path, mapping: dict[str, tuple[str, str | None]]) -> Non
 
 def _label_taxa(path: Path, mapping: dict[str, tuple[str, str | None]]) -> None:
     try:
-        text = _read_regular(path, "BirdNET label file", MAX_LABEL_BYTES).decode("utf-8")
+        text = _read_regular(path, "BirdNET label file", MAX_LABEL_BYTES).decode(
+            "utf-8"
+        )
     except UnicodeDecodeError as exc:
         raise ExportError("BirdNET label file is not UTF-8") from exc
     lines = text.splitlines()
@@ -271,13 +294,17 @@ def _label_taxa(path: Path, mapping: dict[str, tuple[str, str | None]]) -> None:
         scientific = raw
         slug = _scientific_slug(scientific)
         if slug in local and local[slug] != scientific:
-            raise ExportError("BirdNET labels map one filename slug to multiple species")
+            raise ExportError(
+                "BirdNET labels map one filename slug to multiple species"
+            )
         local[slug] = scientific
     for slug in sorted(local):
         scientific = local[slug]
         if slug in mapping:
             continue
-        _add_taxon(mapping, scientific, None, "BirdNET label file", preserve_existing=True)
+        _add_taxon(
+            mapping, scientific, None, "BirdNET label file", preserve_existing=True
+        )
 
 
 def _common_names(path: Path, mapping: dict[str, tuple[str, str | None]]) -> None:
@@ -343,7 +370,9 @@ def generation_snapshot_lock(value: Path) -> Iterator[None]:
         try:
             fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise ExportError("illustration generation is running; try again when it finishes") from exc
+            raise ExportError(
+                "illustration generation is running; try again when it finishes"
+            ) from exc
         yield
     finally:
         with contextlib.suppress(OSError):
@@ -382,7 +411,9 @@ def _source_inventory(
         with os.scandir(directory_fd) as entries:
             for count, entry in enumerate(entries, start=1):
                 if count > MAX_SOURCE_ENTRIES:
-                    raise ExportError("illustration directory contains too many entries")
+                    raise ExportError(
+                        "illustration directory contains too many entries"
+                    )
                 name = entry.name
                 if not name.lower().endswith(".png"):
                     continue
@@ -391,25 +422,35 @@ def _source_inventory(
                 try:
                     info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
                 except OSError as exc:
-                    raise ExportError(f"illustration cannot be inspected safely: {name}") from exc
+                    raise ExportError(
+                        f"illustration cannot be inspected safely: {name}"
+                    ) from exc
                 if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                    raise ExportError(f"illustration must be a regular non-symlink file: {name}")
+                    raise ExportError(
+                        f"illustration must be a regular non-symlink file: {name}"
+                    )
                 if info.st_size < 1 or info.st_size > MAX_OBJECT_BYTES:
                     raise ExportError(f"illustration is empty or exceeds 4 MiB: {name}")
                 stem = name[:-4]
                 pose = "flight" if stem.endswith("-2") else "perched"
                 slug = stem[:-2] if pose == "flight" else stem
                 if slug not in taxonomy:
-                    raise ExportError(f"illustration has no trusted taxonomy mapping: {name}")
+                    raise ExportError(
+                        f"illustration has no trusted taxonomy mapping: {name}"
+                    )
                 key = (slug, pose)
                 if key in seen_poses:
-                    raise ExportError(f"illustration repeats a canonical species pose: {name}")
+                    raise ExportError(
+                        f"illustration repeats a canonical species pose: {name}"
+                    )
                 seen_poses.add(key)
                 sources.append((name, slug, pose))
                 identities[name] = _identity(info)
                 total_bytes += info.st_size
                 if len(sources) > MAX_OBJECTS or total_bytes > MAX_EXPANDED_BYTES:
-                    raise ExportError("illustration library exceeds hosted bundle limits")
+                    raise ExportError(
+                        "illustration library exceeds hosted bundle limits"
+                    )
     except ExportError:
         raise
     except OSError as exc:
@@ -476,7 +517,11 @@ def _recheck_inventory(
             current = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
         except OSError as exc:
             raise ExportError(f"illustration changed during export: {name}") from exc
-        if _identity(current) != expected or not stat.S_ISREG(current.st_mode) or current.st_nlink != 1:
+        if (
+            _identity(current) != expected
+            or not stat.S_ISREG(current.st_mode)
+            or current.st_nlink != 1
+        ):
             raise ExportError(f"illustration changed during export: {name}")
 
 
@@ -490,13 +535,13 @@ def _preflight_png(data: bytes, name: str) -> tuple[int, int]:
     while offset < len(data):
         if len(data) - offset < 12:
             raise ExportError(f"PNG is truncated or has trailing data: {name}")
-        length = struct.unpack(">I", data[offset:offset + 4])[0]
+        length = struct.unpack(">I", data[offset : offset + 4])[0]
         end = offset + 12 + length
         if end > len(data):
             raise ExportError(f"PNG contains a truncated chunk: {name}")
-        kind = data[offset + 4:offset + 8]
-        payload = data[offset + 8:offset + 8 + length]
-        claimed_crc = struct.unpack(">I", data[offset + 8 + length:end])[0]
+        kind = data[offset + 4 : offset + 8]
+        payload = data[offset + 8 : offset + 8 + length]
+        claimed_crc = struct.unpack(">I", data[offset + 8 + length : end])[0]
         if not re.fullmatch(rb"[A-Za-z]{4}", kind) or kind[2] & 0x20:
             raise ExportError(f"PNG contains an invalid chunk type: {name}")
         if zlib.crc32(kind + payload) & 0xFFFFFFFF != claimed_crc:
@@ -534,7 +579,12 @@ def _preflight_png(data: bytes, name: str) -> tuple[int, int]:
             break
         seen.append(kind)
         offset = end
-    if not seen or seen[0] != b"IHDR" or seen[-1] != b"IEND" or seen.count(b"IHDR") != 1:
+    if (
+        not seen
+        or seen[0] != b"IHDR"
+        or seen[-1] != b"IEND"
+        or seen.count(b"IHDR") != 1
+    ):
         raise ExportError(f"PNG is missing required structural chunks: {name}")
     return width, height
 
@@ -546,10 +596,14 @@ def _validate_canonical_png(data: bytes, name: str) -> tuple[int, int]:
     offset = 8
     kinds: list[bytes] = []
     while offset < len(data):
-        length = struct.unpack(">I", data[offset:offset + 4])[0]
-        kinds.append(data[offset + 4:offset + 8])
+        length = struct.unpack(">I", data[offset : offset + 4])[0]
+        kinds.append(data[offset + 4 : offset + 8])
         offset += 12 + length
-    if kinds[0] != b"IHDR" or kinds[-1] != b"IEND" or any(kind != b"IDAT" for kind in kinds[1:-1]):
+    if (
+        kinds[0] != b"IHDR"
+        or kinds[-1] != b"IEND"
+        or any(kind != b"IDAT" for kind in kinds[1:-1])
+    ):
         raise ExportError(f"canonical PNG contains metadata: {name}")
     return width, height
 
@@ -578,7 +632,9 @@ def canonical_png(data: bytes, name: str) -> tuple[bytes, int, int]:
         try:
             alpha_min, alpha_max = alpha.getextrema()
             if alpha_min != 0 or alpha_max <= 127:
-                raise ExportError(f"illustration must contain transparent and visible pixels: {name}")
+                raise ExportError(
+                    f"illustration must contain transparent and visible pixels: {name}"
+                )
             transparent = alpha.point(lambda value: 255 if value == 0 else 0)
         finally:
             alpha.close()
@@ -615,7 +671,7 @@ def _license_bytes() -> bytes:
         f"SPDX-License-Identifier: {LICENSE_SPDX}\n"
         f"This Avian Visitors illustration bundle is licensed under {LICENSE_SPDX}.\n"
         f"Canonical license terms: {LICENSE_URL}\n"
-    ).encode("utf-8")
+    ).encode()
 
 
 def _manifest(species: list[dict]) -> tuple[dict, bytes]:
@@ -654,7 +710,9 @@ def _manifest(species: list[dict]) -> tuple[dict, bytes]:
     return manifest, encoded
 
 
-def _output_path(value: Path, illustrations: Path, protected: Sequence[Path]) -> tuple[Path, Path]:
+def _output_path(
+    value: Path, illustrations: Path, protected: Sequence[Path]
+) -> tuple[Path, Path]:
     output = _path(value, "output")
     if output.name in {"", ".", ".."} or any(ord(char) < 0x20 for char in output.name):
         raise ExportError("output path is invalid")
@@ -662,8 +720,7 @@ def _output_path(value: Path, illustrations: Path, protected: Sequence[Path]) ->
     parent_info = parent.stat()
     parent_mode = stat.S_IMODE(parent_info.st_mode)
     if parent_info.st_uid not in {0, os.geteuid()} or (
-        parent_mode & (stat.S_IWGRP | stat.S_IWOTH)
-        and not parent_mode & stat.S_ISVTX
+        parent_mode & (stat.S_IWGRP | stat.S_IWOTH) and not parent_mode & stat.S_ISVTX
     ):
         raise ExportError("output parent permits unsafe local replacement")
     output = parent / output.name
@@ -690,7 +747,11 @@ def _output_path(value: Path, illustrations: Path, protected: Sequence[Path]) ->
     except OSError as exc:
         raise ExportError("output path is unsafe") from exc
     else:
-        if stat.S_ISLNK(current.st_mode) or not stat.S_ISREG(current.st_mode) or current.st_nlink != 1:
+        if (
+            stat.S_ISLNK(current.st_mode)
+            or not stat.S_ISREG(current.st_mode)
+            or current.st_nlink != 1
+        ):
             raise ExportError("output must be a regular non-symlink file")
     return output, parent
 
@@ -711,13 +772,19 @@ def _fsync_directory(path: Path) -> None:
         os.close(descriptor)
 
 
-def _validate_archive(raw: BinaryIO, manifest: dict, manifest_bytes: bytes, names: list[str]) -> dict:
+def _validate_archive(
+    raw: BinaryIO, manifest: dict, manifest_bytes: bytes, names: list[str]
+) -> dict:
     try:
         raw.flush()
         info = os.fstat(raw.fileno())
     except (AttributeError, OSError) as exc:
         raise ExportError("export archive is unavailable") from exc
-    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 1024 <= info.st_size <= MAX_ARCHIVE_BYTES:
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or info.st_nlink != 1
+        or not 1024 <= info.st_size <= MAX_ARCHIVE_BYTES
+    ):
         raise ExportError("export archive is outside hosted size limits")
     expected_names = names + [LICENSE_FILE, "manifest.json"]
     expanded = 0
@@ -764,11 +831,16 @@ def _validate_archive(raw: BinaryIO, manifest: dict, manifest_bytes: bytes, name
             for pose in bird["poses"]:
                 member = pose["file"]
                 data = archive.read(by_name[member])
-                if len(data) != pose["bytes"] or hashlib.sha256(data).hexdigest() != pose["sha256"]:
+                if (
+                    len(data) != pose["bytes"]
+                    or hashlib.sha256(data).hexdigest() != pose["sha256"]
+                ):
                     raise ExportError("export illustration does not match its manifest")
                 _validate_canonical_png(data, member)
                 if pose["sha256"] in seen:
-                    raise ExportError("export archive reuses canonical illustration bytes")
+                    raise ExportError(
+                        "export archive reuses canonical illustration bytes"
+                    )
                 seen.add(pose["sha256"])
                 objects += 1
     return {
@@ -796,7 +868,9 @@ def export_bundle(
     )
     stage: Path | None = None
     with generation_snapshot_lock(generation_lock):
-        directory_fd, directory_identity, _ = _open_illustration_directory(illustration_root)
+        directory_fd, directory_identity, _ = _open_illustration_directory(
+            illustration_root
+        )
         try:
             sources, identities, _ = _source_inventory(directory_fd, taxonomy)
             _ensure_disk_space(output_parent)
@@ -822,11 +896,15 @@ def export_bundle(
                         allowZip64=False,
                     ) as archive:
                         for name, slug, pose_id in sources:
-                            source = _read_directory_file(directory_fd, name, identities[name])
+                            source = _read_directory_file(
+                                directory_fd, name, identities[name]
+                            )
                             canonical, _, _ = canonical_png(source, name)
                             digest = hashlib.sha256(canonical).hexdigest()
                             if digest in canonical_digests:
-                                raise ExportError("two illustrations become identical after canonicalization")
+                                raise ExportError(
+                                    "two illustrations become identical after canonicalization"
+                                )
                             canonical_digests.add(digest)
                             archive_name = f"illustrations/{name}"
                             descriptor_data = {
@@ -835,22 +913,38 @@ def export_bundle(
                                 "sha256": digest,
                                 "bytes": len(canonical),
                             }
-                            species_poses.setdefault(slug, {})[pose_id] = descriptor_data
+                            species_poses.setdefault(slug, {})[pose_id] = (
+                                descriptor_data
+                            )
                             archive.writestr(_zip_info(archive_name), canonical)
                             archive_names.append(archive_name)
-                            if os.fstat(stage_handle.fileno()).st_size > MAX_ARCHIVE_BYTES:
+                            if (
+                                os.fstat(stage_handle.fileno()).st_size
+                                > MAX_ARCHIVE_BYTES
+                            ):
                                 raise ExportError("export archive exceeds 768 MiB")
                         species: list[dict] = []
-                        for slug in sorted(species_poses, key=lambda item: taxonomy[item][0]):
+                        for slug in sorted(
+                            species_poses, key=lambda item: taxonomy[item][0]
+                        ):
                             scientific, common = taxonomy[slug]
                             poses = species_poses[slug]
-                            ordered = [poses[key] for key in ("perched", "flight") if key in poses]
-                            bird: dict = {"scientific_name": scientific, "poses": ordered}
+                            ordered = [
+                                poses[key]
+                                for key in ("perched", "flight")
+                                if key in poses
+                            ]
+                            bird: dict = {
+                                "scientific_name": scientific,
+                                "poses": ordered,
+                            }
                             if common is not None:
                                 bird["common_name"] = common
                             species.append(bird)
                         if len(species) > MAX_SPECIES:
-                            raise ExportError("illustration library exceeds the hosted species limit")
+                            raise ExportError(
+                                "illustration library exceeds the hosted species limit"
+                            )
                         manifest, manifest_bytes = _manifest(species)
                         archive.writestr(_zip_info(LICENSE_FILE), _license_bytes())
                         archive.writestr(_zip_info("manifest.json"), manifest_bytes)
@@ -859,12 +953,16 @@ def export_bundle(
                         raise ExportError("export archive exceeds 768 MiB")
                     stage_handle.flush()
                     os.fsync(stage_handle.fileno())
-                    checked = _validate_archive(stage_handle, manifest, manifest_bytes, archive_names)
+                    checked = _validate_archive(
+                        stage_handle, manifest, manifest_bytes, archive_names
+                    )
                     stage_opened = os.fstat(stage_handle.fileno())
                     try:
                         stage_path = stage.lstat()
                     except OSError as exc:
-                        raise ExportError("export stage path changed during export") from exc
+                        raise ExportError(
+                            "export stage path changed during export"
+                        ) from exc
                     if (
                         not stat.S_ISREG(stage_path.st_mode)
                         or stage_path.st_nlink != 1
@@ -881,7 +979,11 @@ def export_bundle(
                     except FileNotFoundError:
                         pass
                     else:
-                        if stat.S_ISLNK(current.st_mode) or not stat.S_ISREG(current.st_mode) or current.st_nlink != 1:
+                        if (
+                            stat.S_ISLNK(current.st_mode)
+                            or not stat.S_ISREG(current.st_mode)
+                            or current.st_nlink != 1
+                        ):
                             raise ExportError("output path became unsafe during export")
                     os.replace(stage, output)
                     stage = None
@@ -968,10 +1070,15 @@ def main() -> int:
         print(json.dumps({"ok": False, "error": str(exc)}, separators=(",", ":")))
         return 1
     except (EOFError, OSError, RuntimeError, zipfile.BadZipFile, zipfile.LargeZipFile):
-        print(json.dumps(
-            {"ok": False, "error": "bundle export could not safely access its local files"},
-            separators=(",", ":"),
-        ))
+        print(
+            json.dumps(
+                {
+                    "ok": False,
+                    "error": "bundle export could not safely access its local files",
+                },
+                separators=(",", ":"),
+            )
+        )
         return 1
 
 

@@ -1,5 +1,5 @@
-import logging
 import datetime
+import logging
 import sys
 import types
 import unittest
@@ -21,7 +21,7 @@ try:
     import tzlocal  # noqa: F401
 except ModuleNotFoundError:
     tzlocal_stub = types.ModuleType("tzlocal")
-    tzlocal_stub.get_localzone = lambda: datetime.timezone.utc
+    tzlocal_stub.get_localzone = lambda: datetime.UTC
     sys.modules["tzlocal"] = tzlocal_stub
 
 try:
@@ -30,7 +30,6 @@ except ModuleNotFoundError:
     sys.modules["apprise"] = types.ModuleType("apprise")
 
 from scripts.utils import reporting
-
 
 TOKEN = "station-token-123"
 
@@ -121,10 +120,12 @@ class BirdWeatherReportingTests(unittest.TestCase):
                 self.assertEqual(policy["token"], "")
 
     def test_new_enable_key_without_audio_permission_fails_closed(self):
-        policy = reporting.birdweather_config({
-            "BIRDWEATHER_ID": TOKEN,
-            "BIRDWEATHER_ENABLED": "1",
-        })
+        policy = reporting.birdweather_config(
+            {
+                "BIRDWEATHER_ID": TOKEN,
+                "BIRDWEATHER_ENABLED": "1",
+            }
+        )
         self.assertTrue(policy["enabled"])
         self.assertFalse(policy["upload_audio"])
 
@@ -143,7 +144,9 @@ class BirdWeatherReportingTests(unittest.TestCase):
     @patch.object(reporting.soundfile, "read")
     @patch.object(reporting.requests, "Session")
     @patch.object(reporting, "get_settings")
-    def test_detections_only_never_reads_or_sends_audio(self, get_settings, session_factory, read):
+    def test_detections_only_never_reads_or_sends_audio(
+        self, get_settings, session_factory, read
+    ):
         get_settings.return_value = settings(
             BIRDWEATHER_ID=TOKEN,
             BIRDWEATHER_ENABLED="1",
@@ -185,10 +188,12 @@ class BirdWeatherReportingTests(unittest.TestCase):
         }
         read.return_value = ([0.0, 0.1], 48000)
         write.side_effect = lambda buffer, *_args, **_kwargs: buffer.write(b"FLAC")
-        session = FakeSession([
-            FakeResponse(body={"success": True, "soundscape": {"id": 876}}),
-            FakeResponse(),
-        ])
+        session = FakeSession(
+            [
+                FakeResponse(body={"success": True, "soundscape": {"id": 876}}),
+                FakeResponse(),
+            ]
+        )
         session_factory.return_value = session
 
         result = reporting.bird_weather(file_fixture(), [detection_fixture()])
@@ -197,8 +202,12 @@ class BirdWeatherReportingTests(unittest.TestCase):
         self.assertEqual(result["detections_posted"], 1)
         read.assert_called_once_with("/recordings/private-source.wav")
         soundscape_url, soundscape = session.calls[0]
-        self.assertEqual(soundscape_url, f"{reporting._BIRDWEATHER_API}/{TOKEN}/soundscapes")
-        self.assertEqual(soundscape["params"], {"timestamp": "2026-08-27T12:34:00-07:00"})
+        self.assertEqual(
+            soundscape_url, f"{reporting._BIRDWEATHER_API}/{TOKEN}/soundscapes"
+        )
+        self.assertEqual(
+            soundscape["params"], {"timestamp": "2026-08-27T12:34:00-07:00"}
+        )
         self.assertEqual(soundscape["data"], b"FLAC")
         self.assertEqual(soundscape["timeout"], (5, 15))
         self.assertFalse(soundscape["allow_redirects"])
@@ -209,16 +218,20 @@ class BirdWeatherReportingTests(unittest.TestCase):
 
     @patch.object(reporting.requests, "Session")
     @patch.object(reporting, "get_settings")
-    def test_request_exception_never_logs_token_or_url(self, get_settings, session_factory):
+    def test_request_exception_never_logs_token_or_url(
+        self, get_settings, session_factory
+    ):
         get_settings.return_value = settings(
             BIRDWEATHER_ID=TOKEN,
             BIRDWEATHER_ENABLED="1",
             BIRDWEATHER_UPLOAD_AUDIO="0",
         )
         secret_url = f"{reporting._BIRDWEATHER_API}/{TOKEN}/detections"
-        session_factory.return_value = FakeSession([
-            requests.ConnectionError("failed " + secret_url),
-        ])
+        session_factory.return_value = FakeSession(
+            [
+                requests.ConnectionError("failed " + secret_url),
+            ]
+        )
         with self.assertLogs(reporting.log, level=logging.ERROR) as captured:
             reporting.bird_weather(file_fixture(), [detection_fixture()])
         output = "\n".join(captured.output)
@@ -227,7 +240,9 @@ class BirdWeatherReportingTests(unittest.TestCase):
 
     @patch.object(reporting.requests, "Session")
     @patch.object(reporting, "get_settings")
-    def test_invalid_token_fails_before_network_without_echoing_it(self, get_settings, session_factory):
+    def test_invalid_token_fails_before_network_without_echoing_it(
+        self, get_settings, session_factory
+    ):
         invalid = "do/not/log-this"
         get_settings.return_value = settings(
             BIRDWEATHER_ID=invalid,
@@ -241,7 +256,9 @@ class BirdWeatherReportingTests(unittest.TestCase):
 
     @patch.object(reporting.requests, "Session")
     @patch.object(reporting, "get_settings")
-    def test_dot_segment_tokens_never_open_network_session(self, get_settings, session_factory):
+    def test_dot_segment_tokens_never_open_network_session(
+        self, get_settings, session_factory
+    ):
         for token in (".", ".."):
             with self.subTest(token=token):
                 get_settings.return_value = settings(
@@ -249,7 +266,9 @@ class BirdWeatherReportingTests(unittest.TestCase):
                     BIRDWEATHER_ENABLED="1",
                 )
                 with self.assertLogs(reporting.log, level=logging.ERROR):
-                    result = reporting.bird_weather(file_fixture(), [detection_fixture()])
+                    result = reporting.bird_weather(
+                        file_fixture(), [detection_fixture()]
+                    )
                 self.assertFalse(result["enabled"])
         session_factory.assert_not_called()
 

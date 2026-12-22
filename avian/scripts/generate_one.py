@@ -17,7 +17,9 @@ Usage:
     GEMINI_API_KEY=... python3 generate_one.py --sci 'Calypte anna' --com "Anna's Hummingbird"
     ... --force        # re-render even if the illustration exists
 """
+
 from __future__ import annotations
+
 import argparse
 import fcntl
 import json
@@ -33,17 +35,17 @@ from PIL import Image, ImageDraw, ImageFilter
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import pregen  # noqa: E402  (reuses gen_one + the reference machinery)
-import build_masks  # noqa: E402  (shared table transaction/cache commit)
-from image_files import open_source_image, save_png_atomic  # noqa: E402
+import build_masks
+import pregen
+from image_files import open_source_image, save_png_atomic
 
 ILLUS = HERE.parent / "assets" / "illustrations"
 RAW = ILLUS / "raw"
 CUTS = ILLUS / "cuts.json"
 STATE = ILLUS / ".generate.state.json"
-GENERATION_LOCK = Path(os.environ.get(
-    "AVIAN_GENERATION_LOCK", "/run/lock/avian-generation.lock"
-))
+GENERATION_LOCK = Path(
+    os.environ.get("AVIAN_GENERATION_LOCK", "/run/lock/avian-generation.lock")
+)
 
 
 def durable_atomic_bytes(path: Path, contents: bytes) -> None:
@@ -97,12 +99,24 @@ def chroma_cut(src: Path, dst: Path) -> None:
         im = source.convert("RGB")
     arr = np.asarray(im)
     h, w, _ = arr.shape
-    corners = np.concatenate([arr[:15, :15].reshape(-1, 3), arr[:15, -15:].reshape(-1, 3),
-                              arr[-15:, :15].reshape(-1, 3), arr[-15:, -15:].reshape(-1, 3)])
+    corners = np.concatenate(
+        [
+            arr[:15, :15].reshape(-1, 3),
+            arr[:15, -15:].reshape(-1, 3),
+            arr[-15:, :15].reshape(-1, 3),
+            arr[-15:, -15:].reshape(-1, 3),
+        ]
+    )
     paper = np.median(corners, axis=0)
     dist = np.sqrt(((arr.astype(np.int32) - paper) ** 2).sum(2))
-    border = np.concatenate([dist[:40, :].ravel(), dist[-40:, :].ravel(),
-                             dist[:, :40].ravel(), dist[:, -40:].ravel()])
+    border = np.concatenate(
+        [
+            dist[:40, :].ravel(),
+            dist[-40:, :].ravel(),
+            dist[:, :40].ravel(),
+            dist[:, -40:].ravel(),
+        ]
+    )
     tol = float(min(40.0, max(15.0, 2.5 * np.percentile(border, 99))))
     passable = dist < tol
 
@@ -111,15 +125,25 @@ def chroma_cut(src: Path, dst: Path) -> None:
     # The .copy() is load-bearing: floodfill's writes are lost on a
     # numpy-buffer-backed image (observed on Pillow 12.3).
     m = Image.fromarray(np.where(passable, 128, 0).astype(np.uint8)).copy()
-    seeds = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1),
-             (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2)]
+    seeds = [
+        (0, 0),
+        (w - 1, 0),
+        (0, h - 1),
+        (w - 1, h - 1),
+        (w // 2, 0),
+        (w // 2, h - 1),
+        (0, h // 2),
+        (w - 1, h // 2),
+    ]
     for s in seeds:
         if m.getpixel(s) == 128:
             ImageDraw.floodfill(m, s, 255)
     exterior = np.asarray(m) == 255
     if exterior.mean() < 0.5:
-        raise RuntimeError(f"cutout flood failed (tol {tol:.0f}, "
-                           f"exterior {100 * exterior.mean():.0f}%) - raw kept for the upgrade pass")
+        raise RuntimeError(
+            f"cutout flood failed (tol {tol:.0f}, "
+            f"exterior {100 * exterior.mean():.0f}%) - raw kept for the upgrade pass"
+        )
 
     solid = ~exterior
     # Opening (erode then dilate) drops stray grain specks the flood
@@ -130,7 +154,9 @@ def chroma_cut(src: Path, dst: Path) -> None:
     binary = solid.astype(np.uint8) * 255
     # Feather: soften the silhouette edge, keep the interior fully opaque,
     # never bleed outside the silhouette.
-    af = np.asarray(Image.fromarray(binary).filter(ImageFilter.GaussianBlur(0.8))).copy()
+    af = np.asarray(
+        Image.fromarray(binary).filter(ImageFilter.GaussianBlur(0.8))
+    ).copy()
     af[~solid] = 0
 
     rgba = np.dstack([arr, af]).astype(np.uint8)
@@ -140,8 +166,10 @@ def chroma_cut(src: Path, dst: Path) -> None:
         raise RuntimeError("cutout produced an empty image (bad ground?)")
     y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
     pad = round(0.03 * max(y1 - y0, x1 - x0))
-    y0 = max(0, y0 - pad); x0 = max(0, x0 - pad)
-    y1 = min(h, y1 + pad); x1 = min(w, x1 + pad)
+    y0 = max(0, y0 - pad)
+    x0 = max(0, x0 - pad)
+    y1 = min(h, y1 + pad)
+    x1 = min(w, x1 + pad)
     save_png_atomic(Image.fromarray(rgba[y0:y1, x0:x1]), dst)
     build_masks.fsync_directory(dst.parent)
 
@@ -158,13 +186,15 @@ def record_cut(slug: str, kind: str) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--sci", required=True)
     ap.add_argument("--com", required=True)
     ap.add_argument("--force", action="store_true")
-    ap.add_argument("--sleep", type=float, default=6.0,
-                    help="seconds between the two Gemini calls")
+    ap.add_argument(
+        "--sleep", type=float, default=6.0, help="seconds between the two Gemini calls"
+    )
     args = ap.parse_args()
 
     key = os.environ.get("GEMINI_API_KEY", "")
@@ -181,7 +211,9 @@ def main() -> int:
         generation_lock = build_masks.open_generation_lock(GENERATION_LOCK)
         fcntl.flock(generation_lock.fileno(), fcntl.LOCK_EX)
     except (OSError, RuntimeError) as exc:
-        print(f"error: illustration generation lock unavailable: {exc}", file=sys.stderr)
+        print(
+            f"error: illustration generation lock unavailable: {exc}", file=sys.stderr
+        )
         return 2
     try:
         revision_state = build_masks.open_art_revision_state(
@@ -192,7 +224,9 @@ def main() -> int:
     except (OSError, RuntimeError) as exc:
         fcntl.flock(generation_lock.fileno(), fcntl.LOCK_UN)
         generation_lock.close()
-        print(f"error: illustration content revision unavailable: {exc}", file=sys.stderr)
+        print(
+            f"error: illustration content revision unavailable: {exc}", file=sys.stderr
+        )
         return 2
 
     sci, com = args.sci.strip(), args.com.strip()
@@ -211,7 +245,7 @@ def main() -> int:
         anti = pregen.load_anti_ref(refs, anti_key) if anti_key else None
 
         made = []
-        have = []   # poses already on disk - may still need mask registration
+        have = []  # poses already on disk - may still need mask registration
         content_invalidated = False
         for pose in (1, 2):
             fname = f"{slug}.png" if pose == 1 else f"{slug}-{pose}.png"
@@ -225,15 +259,25 @@ def main() -> int:
                 # The curated style refs are gitignored and absent on
                 # installs; a canonical bundled illustration anchors the
                 # style instead (the fix for watercolor drift).
-                style_path = ILLUS / ("turdus-migratorius.png" if pose == 1
-                                      else "turdus-migratorius-2.png")
+                style_path = ILLUS / (
+                    "turdus-migratorius.png"
+                    if pose == 1
+                    else "turdus-migratorius-2.png"
+                )
                 if not style_path.exists():
                     style_path = None
-            png = pregen.gen_one(key, prompt, sci, com, pose,
-                                 positive_ref=pos_ref,
-                                 anti_ref=anti, anti_ref_key=anti_key if anti else None,
-                                 species_note=notes.get(sci),
-                                 style_ref=style_path)
+            png = pregen.gen_one(
+                key,
+                prompt,
+                sci,
+                com,
+                pose,
+                positive_ref=pos_ref,
+                anti_ref=anti,
+                anti_ref_key=anti_key if anti else None,
+                species_note=notes.get(sci),
+                style_ref=style_path,
+            )
             raw_path = RAW / fname
             if not content_invalidated:
                 # From this point a killed or partially failed render may have

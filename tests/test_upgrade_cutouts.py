@@ -3,19 +3,19 @@
 
 from __future__ import annotations
 
-import importlib.util
 import fcntl
+import importlib.util
 import json
 import subprocess
-import sys
 import tempfile
 import threading
 import unittest
 from pathlib import Path
 from unittest import mock
 
-
-SCRIPT = Path(__file__).resolve().parents[1] / "avian" / "scripts" / "upgrade_cutouts.py"
+SCRIPT = (
+    Path(__file__).resolve().parents[1] / "avian" / "scripts" / "upgrade_cutouts.py"
+)
 SPEC = importlib.util.spec_from_file_location("upgrade_cutouts", SCRIPT)
 assert SPEC and SPEC.loader
 MODULE = importlib.util.module_from_spec(SPEC)
@@ -32,17 +32,28 @@ INSTALL_SPEC.loader.exec_module(INSTALLER)
 
 class UpgradeCutoutsTest(unittest.TestCase):
     def test_accepts_station_target_and_relative_repo(self) -> None:
-        self.assertEqual(MODULE.validate_target("monalisa@birdnet.local"),
-                         "monalisa@birdnet.local")
+        self.assertEqual(
+            MODULE.validate_target("monalisa@birdnet.local"), "monalisa@birdnet.local"
+        )
         self.assertEqual(MODULE.validate_repo("BirdNET-Pi"), "BirdNET-Pi")
-        self.assertEqual(MODULE.validate_repo("stations/BirdNET-Pi/"),
-                         "stations/BirdNET-Pi")
+        self.assertEqual(
+            MODULE.validate_repo("stations/BirdNET-Pi/"), "stations/BirdNET-Pi"
+        )
 
     def test_rejects_shell_and_path_injection(self) -> None:
-        for value in ("birdnet.local", "bird@host;touch /tmp/pwn", "-oProxyCommand=x@host"):
+        for value in (
+            "birdnet.local",
+            "bird@host;touch /tmp/pwn",
+            "-oProxyCommand=x@host",
+        ):
             with self.subTest(target=value), self.assertRaises(ValueError):
                 MODULE.validate_target(value)
-        for value in ("/BirdNET-Pi", "../BirdNET-Pi", "BirdNET-Pi/../root", "BirdNET Pi"):
+        for value in (
+            "/BirdNET-Pi",
+            "../BirdNET-Pi",
+            "BirdNET-Pi/../root",
+            "BirdNET Pi",
+        ):
             with self.subTest(repo=value), self.assertRaises(ValueError):
                 MODULE.validate_repo(value)
         for value in ("../secret", "bird;id", "bird name", ""):
@@ -50,7 +61,9 @@ class UpgradeCutoutsTest(unittest.TestCase):
                 MODULE.validate_slug(value)
 
     def test_reads_private_inputs_over_ssh(self) -> None:
-        completed = subprocess.CompletedProcess([], 0, stdout=b'{"Bird": "chroma"}', stderr=b"")
+        completed = subprocess.CompletedProcess(
+            [], 0, stdout=b'{"Bird": "chroma"}', stderr=b""
+        )
         with mock.patch.object(MODULE.subprocess, "run", return_value=completed) as run:
             data = MODULE.read_remote(
                 "bird@birdnet.local",
@@ -136,8 +149,12 @@ class InstallUpgradedCutoutsTest(unittest.TestCase):
                 raise OSError("injected power loss")
             publish(source, target, maximum)
 
-        with mock.patch.object(INSTALLER, "publish_staged_file", side_effect=fail_second), \
-             mock.patch.object(INSTALLER, "run_mask_builder") as builder:
+        with (
+            mock.patch.object(
+                INSTALLER, "publish_staged_file", side_effect=fail_second
+            ),
+            mock.patch.object(INSTALLER, "run_mask_builder") as builder,
+        ):
             with self.assertRaisesRegex(OSError, "power loss"):
                 INSTALLER.install(["first-bird", "second-bird"])
         builder.assert_not_called()
@@ -162,18 +179,28 @@ class InstallUpgradedCutoutsTest(unittest.TestCase):
         def invoke() -> None:
             try:
                 INSTALLER.install(["first-bird"])
-            except BaseException as exc:  # pragma: no cover - assertion below reports it
+            except (
+                BaseException
+            ) as exc:  # pragma: no cover - assertion below reports it
                 result.append(exc)
             else:
                 result.append(None)
 
-        with self.lock.open("r+", encoding="ascii") as held, \
-             mock.patch.object(INSTALLER, "publish_staged_file", side_effect=observed_publish), \
-             mock.patch.object(INSTALLER, "run_mask_builder", side_effect=self.commit_masks):
+        with (
+            self.lock.open("r+", encoding="ascii") as held,
+            mock.patch.object(
+                INSTALLER, "publish_staged_file", side_effect=observed_publish
+            ),
+            mock.patch.object(
+                INSTALLER, "run_mask_builder", side_effect=self.commit_masks
+            ),
+        ):
             fcntl.flock(held.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             worker = threading.Thread(target=invoke, daemon=True)
             worker.start()
-            self.assertFalse(moved.wait(0.15), "live PNG moved before acquiring generation lock")
+            self.assertFalse(
+                moved.wait(0.15), "live PNG moved before acquiring generation lock"
+            )
             fcntl.flock(held.fileno(), fcntl.LOCK_UN)
             worker.join(timeout=2)
 

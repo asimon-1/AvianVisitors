@@ -14,9 +14,8 @@ import unittest
 import zlib
 from unittest import mock
 
-from PIL import Image
 import pytest
-
+from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SPECIES = [{"sci": "Corvus brachyrhynchos", "com": "American Crow", "n": 20}]
@@ -79,8 +78,13 @@ class CapturePage:
         self.events = {}
         self.paper = "rgb(255, 255, 255)"
         self.visible_surfaces = []
-        self.context = types.SimpleNamespace(new_cdp_session=lambda _page: types.SimpleNamespace(
-            send=lambda method, params: self.visible_surfaces.append((method, params))))
+        self.context = types.SimpleNamespace(
+            new_cdp_session=lambda _page: types.SimpleNamespace(
+                send=lambda method, params: self.visible_surfaces.append(
+                    (method, params)
+                )
+            )
+        )
 
     def on(self, event, handler):
         self.events[event] = handler
@@ -96,9 +100,19 @@ class CapturePage:
 
     def goto(self, *_args, **_kwargs):
         self.routes["**/birdnet-api.php**"](Route({"species": SPECIES, "hours": 24}))
-        self.events["response"](types.SimpleNamespace(
-            request=types.SimpleNamespace(resource_type="image", redirected_from=None, url="http://station/bird.png"),
-            status=200, ok=True, header_value=lambda _name: str(len(small_png())), body=small_png))
+        self.events["response"](
+            types.SimpleNamespace(
+                request=types.SimpleNamespace(
+                    resource_type="image",
+                    redirected_from=None,
+                    url="http://station/bird.png",
+                ),
+                status=200,
+                ok=True,
+                header_value=lambda _name: str(len(small_png())),
+                body=small_png,
+            )
+        )
         return Response({})
 
     def wait_for_selector(self, *_args, **_kwargs):
@@ -108,19 +122,36 @@ class CapturePage:
         return object() if selector == ".gtile" else None
 
     def wait_for_function(self, script, **_kwargs):
-        if self.mode == "broken-image" or (self.mode == "old-frontend" and "frame" in script):
+        if self.mode == "broken-image" or (
+            self.mode == "old-frontend" and "frame" in script
+        ):
             raise TimeoutError("collage not ready")
         if self.mode == "decode-timeout" and "decode" in script:
             raise TimeoutError("image decode did not finish")
         if self.mode == "font-timeout" and "fonts.load" in script:
             raise TimeoutError("label font did not finish")
-        return types.SimpleNamespace(json_value=lambda: {"token": self.token, "revision": self.revision})
+        return types.SimpleNamespace(
+            json_value=lambda: {"token": self.token, "revision": self.revision}
+        )
 
     def evaluate(self, script, *_args):
         if "__frameImageIds" in script:
-            return {"images": [{"id": 1, "src": "http://station/bird.png", "box": [10, 20, 2, 1],
-                                "natural": [2, 1], "fit": "fill", "position": "50% 50%", "filter": "none"}],
-                    "labels": [], "token": self.token, "revision": self.revision}
+            return {
+                "images": [
+                    {
+                        "id": 1,
+                        "src": "http://station/bird.png",
+                        "box": [10, 20, 2, 1],
+                        "natural": [2, 1],
+                        "fit": "fill",
+                        "position": "50% 50%",
+                        "filter": "none",
+                    }
+                ],
+                "labels": [],
+                "token": self.token,
+                "revision": self.revision,
+            }
         if "backgroundColor" in script:
             return self.paper
         if "fonts.load" in script:
@@ -128,9 +159,10 @@ class CapturePage:
         if "decode" in script:
             return {"token": "1", "revision": "1"}
         if "frame" in script:
-            return (all(_args[0][key] == value for key, value in
-                        (("token", self.token), ("revision", self.revision)))
-                    and not (self.mode == "rerender" and self.screenshots))
+            return all(
+                _args[0][key] == value
+                for key, value in (("token", self.token), ("revision", self.revision))
+            ) and not (self.mode == "rerender" and self.screenshots)
 
     def wait_for_timeout(self, *_args):
         pass
@@ -139,7 +171,9 @@ class CapturePage:
         self.screenshots += 1
         png = io.BytesIO()
         clip = kwargs["clip"]
-        Image.new("RGBA", (round(clip["width"] * 2), round(clip["height"] * 2))).save(png, "PNG")
+        Image.new("RGBA", (round(clip["width"] * 2), round(clip["height"] * 2))).save(
+            png, "PNG"
+        )
         return png.getvalue()
 
 
@@ -163,11 +197,13 @@ class FrameCaptureTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def test_recent_errors_are_not_rewritten_as_success(self):
-        for payload, status in (({"error": "database unavailable"}, 503),
-                                ({"error": "bad data"}, 200),
-                                ({"species": None}, 200),
-                                ({"species": [None]}, 200),
-                                ({"species": [{"sci": "", "n": 1}]}, 200)):
+        for payload, status in (
+            ({"error": "database unavailable"}, 503),
+            ({"error": "bad data"}, 200),
+            ({"species": None}, 200),
+            ({"species": [None]}, 200),
+            ({"species": [{"sci": "", "n": 1}]}, 200),
+        ):
             with self.subTest(payload=payload, status=status):
                 route = Route(payload, status)
                 self.shoot._make_api_handler(0.04, 12, None)(route)
@@ -185,7 +221,10 @@ class FrameCaptureTests(unittest.TestCase):
         self.assertIn("edu=saved", route.fetch_args["url"])
 
     def test_floor_does_not_mutate_the_species_snapshot(self):
-        species = [dict(SPECIES[0]), {"sci": "Turdus migratorius", "com": "Robin", "n": 1}]
+        species = [
+            dict(SPECIES[0]),
+            {"sci": "Turdus migratorius", "com": "Robin", "n": 1},
+        ]
         route = Route({})
         self.shoot._make_api_handler(0.5, 24, None, species)(route)
         self.assertEqual(species[1]["n"], 1)
@@ -193,22 +232,37 @@ class FrameCaptureTests(unittest.TestCase):
 
     def test_signature_fetch_rejects_missing_species_not_as_empty(self):
         for payload in ({"error": "database unavailable"}, {"species": None}, []):
-            with self.subTest(payload=payload), mock.patch.object(
-                    self.display.urllib.request, "urlopen", return_value=Response(payload)):
-                with self.assertRaises((ValueError, RuntimeError)):
-                    self.display.fetch_recent("http://station", 24, 5)
+            with (
+                self.subTest(payload=payload),
+                mock.patch.object(
+                    self.display.urllib.request,
+                    "urlopen",
+                    return_value=Response(payload),
+                ),
+                self.assertRaises((ValueError, RuntimeError)),
+            ):
+                self.display.fetch_recent("http://station", 24, 5)
 
     def test_capture_failure_preserves_panel_state_and_next_cycle_retries(self):
         cfg = dict(self.display.DEFAULTS)
         state = {"signature": "previous", "last_refresh": 1}
         panel = []
         saves = []
-        with mock.patch.object(self.display, "load_state", return_value=state), \
-                mock.patch.object(self.display, "fetch_species", return_value=SPECIES), \
-                mock.patch.object(self.display, "obtain_image", side_effect=RuntimeError("not ready")) as capture, \
-                mock.patch.object(self.display, "push_panel", side_effect=lambda *args: panel.append(args)), \
-                mock.patch.object(self.display, "save_state", side_effect=lambda *args: saves.append(args)), \
-                contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.object(self.display, "load_state", return_value=state),
+            mock.patch.object(self.display, "fetch_species", return_value=SPECIES),
+            mock.patch.object(
+                self.display, "obtain_image", side_effect=RuntimeError("not ready")
+            ) as capture,
+            mock.patch.object(
+                self.display, "push_panel", side_effect=lambda *args: panel.append(args)
+            ),
+            mock.patch.object(
+                self.display, "save_state", side_effect=lambda *args: saves.append(args)
+            ),
+            contextlib.redirect_stderr(io.StringIO()),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             self.assertFalse(self.display.run(cfg))
             self.assertFalse(self.display.run(cfg))
         self.assertEqual(capture.call_count, 2)
@@ -225,14 +279,24 @@ class FrameCaptureTests(unittest.TestCase):
                 capture["species"] = captured
             return Image.new("RGB", (20, 20))
 
-        with mock.patch.object(self.display, "load_state", return_value={}), \
-                mock.patch.object(self.display, "fetch_species", return_value=SPECIES), \
-                mock.patch.object(self.display, "obtain_image", side_effect=obtain), \
-                mock.patch.object(self.display, "fit_panel", side_effect=lambda image: image), \
-                mock.patch.object(self.display, "mat_and_center", side_effect=lambda image, *args: image), \
-                mock.patch.object(self.display, "push_panel"), \
-                mock.patch.object(self.display, "save_state", side_effect=lambda _path, sig, _now: saved.append(sig)), \
-                contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.object(self.display, "load_state", return_value={}),
+            mock.patch.object(self.display, "fetch_species", return_value=SPECIES),
+            mock.patch.object(self.display, "obtain_image", side_effect=obtain),
+            mock.patch.object(
+                self.display, "fit_panel", side_effect=lambda image: image
+            ),
+            mock.patch.object(
+                self.display, "mat_and_center", side_effect=lambda image, *args: image
+            ),
+            mock.patch.object(self.display, "push_panel"),
+            mock.patch.object(
+                self.display,
+                "save_state",
+                side_effect=lambda _path, sig, _now: saved.append(sig),
+            ),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             self.display.run(cfg)
         self.assertEqual(saved, [self.display.signature(captured)])
 
@@ -251,27 +315,46 @@ class FrameCaptureTests(unittest.TestCase):
             capture["species"] = [{"sci": "Turdus migratorius", "com": "Robin", "n": 2}]
             return Image.new("RGB", (20, 20))
 
-        with mock.patch.object(bundle_runtime, "active_bundle", return_value=bundle), \
-                mock.patch.object(self.display, "load_state", return_value={}), \
-                mock.patch.object(self.display, "fetch_species", return_value=SPECIES), \
-                mock.patch.object(self.display, "obtain_image", side_effect=obtain), \
-                mock.patch.object(self.display, "fit_panel", side_effect=lambda image: image), \
-                mock.patch.object(self.display, "mat_and_center", side_effect=lambda image, *args: image), \
-                mock.patch.object(self.display, "push_panel"), \
-                mock.patch.object(self.display, "save_state", side_effect=lambda _path, sig, _now: saved.append(sig)), \
-                contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.object(bundle_runtime, "active_bundle", return_value=bundle),
+            mock.patch.object(self.display, "load_state", return_value={}),
+            mock.patch.object(self.display, "fetch_species", return_value=SPECIES),
+            mock.patch.object(self.display, "obtain_image", side_effect=obtain),
+            mock.patch.object(
+                self.display, "fit_panel", side_effect=lambda image: image
+            ),
+            mock.patch.object(
+                self.display, "mat_and_center", side_effect=lambda image, *args: image
+            ),
+            mock.patch.object(self.display, "push_panel"),
+            mock.patch.object(
+                self.display,
+                "save_state",
+                side_effect=lambda _path, sig, _now: saved.append(sig),
+            ),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             self.assertTrue(self.display.run(cfg, force=True))
         self.assertEqual(saved, ["58d0ae600e086fb2"])
 
     def capture_page(self, page, output, capture=None, **options):
         browser = mock.Mock()
         browser.new_context.return_value.new_page.return_value = page
-        manager = contextlib.nullcontext(types.SimpleNamespace(
-            chromium=types.SimpleNamespace(launch=lambda **_kwargs: browser)))
+        manager = contextlib.nullcontext(
+            types.SimpleNamespace(
+                chromium=types.SimpleNamespace(launch=lambda **_kwargs: browser)
+            )
+        )
         with mock.patch.object(self.shoot, "sync_playwright", return_value=manager):
             kwargs = {} if capture is None else {"capture": capture}
-            return self.shoot.shoot("http://station", output, timeout_ms=options.pop("timeout_ms", 5000),
-                                    bird_names=page.mode == "font-timeout", **kwargs, **options)
+            return self.shoot.shoot(
+                "http://station",
+                output,
+                timeout_ms=options.pop("timeout_ms", 5000),
+                bird_names=page.mode == "font-timeout",
+                **kwargs,
+                **options,
+            )
 
     def test_bundle_integrity_failure_during_screenshot_keeps_previous_png(self):
         page = CapturePage("ready")
@@ -282,7 +365,9 @@ class FrameCaptureTests(unittest.TestCase):
 
         def capture_with_late_failure(**kwargs):
             route = Route({})
-            route.request.url = "http://station/avian/api/cutout.php?sci=Corvus%20corax&pose=1"
+            route.request.url = (
+                "http://station/avian/api/cutout.php?sci=Corvus%20corax&pose=1"
+            )
             page.routes["**/cutout.php*"](route)
             return screenshot(**kwargs)
 
@@ -302,7 +387,9 @@ class FrameCaptureTests(unittest.TestCase):
 
         def refresh_during_decode(script, **kwargs):
             if "decode" in script and page.token == "1":
-                page.routes["**/birdnet-api.php**"](Route({"species": newer, "hours": 24}))
+                page.routes["**/birdnet-api.php**"](
+                    Route({"species": newer, "hours": 24})
+                )
                 page.token = "2"
                 page.revision = "2"
             return wait(script, **kwargs)
@@ -316,7 +403,11 @@ class FrameCaptureTests(unittest.TestCase):
             with Image.open(output) as result:
                 self.assertEqual(result.getpixel((20, 40)), (255, 0, 0))
             self.assertEqual(capture["species"], newer)
-            self.assertEqual(page.screenshots, 16, "the invalidated pre-capture attempt takes no screenshot")
+            self.assertEqual(
+                page.screenshots,
+                16,
+                "the invalidated pre-capture attempt takes no screenshot",
+            )
 
     def test_recent_response_during_final_validation_cannot_relabel_an_older_png(self):
         page = CapturePage("ready")
@@ -329,7 +420,9 @@ class FrameCaptureTests(unittest.TestCase):
                 # Playwright pumps route callbacks while evaluate is in flight;
                 # Python can observe a new response after the JS result was
                 # computed. The successful screenshot still belongs to token 1.
-                page.routes["**/birdnet-api.php**"](Route({"species": newer, "hours": 24}))
+                page.routes["**/birdnet-api.php**"](
+                    Route({"species": newer, "hours": 24})
+                )
                 page.token = "2"
                 page.revision = "2"
             return unchanged
@@ -350,11 +443,16 @@ class FrameCaptureTests(unittest.TestCase):
         def fail_during_validation(script, *args):
             unchanged = evaluate(script, *args)
             if "frame" in script and page.screenshots:
-                page.routes["**/birdnet-api.php**"](Route({"error": "unavailable"}, 503))
+                page.routes["**/birdnet-api.php**"](
+                    Route({"error": "unavailable"}, 503)
+                )
             return unchanged
 
         page.evaluate = fail_during_validation
-        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stderr(io.StringIO()):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
             output = pathlib.Path(directory) / "shot.png"
             output.write_bytes(b"previous capture")
             capture = {"species": []}
@@ -364,7 +462,9 @@ class FrameCaptureTests(unittest.TestCase):
             self.assertEqual(output.read_bytes(), b"previous capture")
             self.assertEqual(capture, {"species": []})
 
-    def test_continuous_rerenders_are_bounded_and_preserve_png_and_capture_metadata(self):
+    def test_continuous_rerenders_are_bounded_and_preserve_png_and_capture_metadata(
+        self,
+    ):
         page = CapturePage("ready")
         screenshot = page.screenshot
 
@@ -399,8 +499,10 @@ class FrameCaptureTests(unittest.TestCase):
             return png
 
         page.screenshot = slow_rerender
-        with tempfile.TemporaryDirectory() as directory, \
-                mock.patch("time.monotonic", side_effect=lambda: elapsed[0]):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch("time.monotonic", side_effect=lambda: elapsed[0]),
+        ):
             output = pathlib.Path(directory) / "shot.png"
             output.write_bytes(b"previous capture")
             capture = {"species": []}
@@ -411,7 +513,13 @@ class FrameCaptureTests(unittest.TestCase):
             self.assertEqual(capture, {"species": []})
 
     def test_incomplete_or_changed_capture_keeps_previous_png(self):
-        for mode in ("broken-image", "old-frontend", "rerender", "decode-timeout", "font-timeout"):
+        for mode in (
+            "broken-image",
+            "old-frontend",
+            "rerender",
+            "decode-timeout",
+            "font-timeout",
+        ):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 output = pathlib.Path(directory) / "shot.png"
                 output.write_bytes(b"previous capture")
@@ -439,13 +547,19 @@ class FrameCaptureTests(unittest.TestCase):
         self.assertGreater(len(page.visible_surfaces), 0)
         for method, metrics in page.visible_surfaces:
             self.assertEqual(method, "Emulation.setDeviceMetricsOverride")
-            self.assertEqual((metrics["width"], metrics["height"], metrics["deviceScaleFactor"]), (600, 800, 2))
+            self.assertEqual(
+                (metrics["width"], metrics["height"], metrics["deviceScaleFactor"]),
+                (600, 800, 2),
+            )
             view = metrics["viewport"]
             self.assertLessEqual(view["width"] * view["height"] * 4, 120000)
 
     def test_replacing_capture_preserves_existing_file_permissions(self):
         for mode in (0o644, 0o640, 0o600):
-            with self.subTest(mode=oct(mode)), tempfile.TemporaryDirectory() as directory:
+            with (
+                self.subTest(mode=oct(mode)),
+                tempfile.TemporaryDirectory() as directory,
+            ):
                 output = pathlib.Path(directory) / "shot.png"
                 output.write_bytes(b"previous capture")
                 output.chmod(mode)
@@ -453,11 +567,16 @@ class FrameCaptureTests(unittest.TestCase):
                 self.capture_page(CapturePage("ready"), str(output))
                 after = output.stat()
                 self.assertEqual(stat.S_IMODE(after.st_mode), mode)
-                self.assertEqual((after.st_uid, after.st_gid), (before.st_uid, before.st_gid))
+                self.assertEqual(
+                    (after.st_uid, after.st_gid), (before.st_uid, before.st_gid)
+                )
 
     def test_new_capture_respects_process_umask(self):
         for mask, mode in ((0o022, 0o644), (0o027, 0o640), (0o077, 0o600)):
-            with self.subTest(mask=oct(mask)), tempfile.TemporaryDirectory() as directory:
+            with (
+                self.subTest(mask=oct(mask)),
+                tempfile.TemporaryDirectory() as directory,
+            ):
                 output = pathlib.Path(directory) / "shot.png"
                 previous_mask = os.umask(mask)
                 try:
@@ -485,7 +604,12 @@ def capture_art():
 
 
 def png_chunk(kind, data):
-    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (
+        struct.pack(">I", len(data))
+        + kind
+        + data
+        + struct.pack(">I", zlib.crc32(kind + data))
+    )
 
 
 def small_png(color=(255, 0, 0, 255)):
@@ -494,17 +618,35 @@ def small_png(color=(255, 0, 0, 255)):
     return output.getvalue()
 
 
-@pytest.mark.parametrize("damage", ["iend-crc", "missing-iend", "missing-crc", "trailing",
-    "duplicate-ihdr", "oversized", "chunk-length", "idat-order", "bad-zlib", "short-zlib", "animation"])
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "iend-crc",
+        "missing-iend",
+        "missing-crc",
+        "trailing",
+        "duplicate-ihdr",
+        "oversized",
+        "chunk-length",
+        "idat-order",
+        "bad-zlib",
+        "short-zlib",
+        "animation",
+    ],
+)
 def test_decoder_rejects_malformed_png(damage):
     art = capture_art()
     png = small_png()
     ihdr, idat, iend = png[8:33], png[33:-12], png[-12:]
     variants = {
         "iend-crc": png[:-1] + bytes([png[-1] ^ 1]),
-        "missing-iend": png[:-12], "missing-crc": png[:-3], "trailing": png + b"extra",
+        "missing-iend": png[:-12],
+        "missing-crc": png[:-3],
+        "trailing": png + b"extra",
         "duplicate-ihdr": png[:33] + ihdr + png[33:],
-        "oversized": png[:8] + png_chunk(b"IHDR", struct.pack(">II", 8193, 1) + png[24:29]) + png[33:],
+        "oversized": png[:8]
+        + png_chunk(b"IHDR", struct.pack(">II", 8193, 1) + png[24:29])
+        + png[33:],
         "chunk-length": png[:33] + b"\xff\xff\xff\xff" + png[37:],
         "idat-order": png[:33] + idat + png_chunk(b"tEXt", b"key\0value") + idat + iend,
         "bad-zlib": png[:33] + png_chunk(b"IDAT", b"invalid") + iend,
@@ -521,7 +663,10 @@ def test_decoder_accepts_png_and_full_empty_nest_webp():
         assert decoded.mode == "RGBA" and decoded.size == (2, 1)
         assert decoded.getpixel((0, 0)) == (255, 0, 0, 255)
     nest = (ROOT / "avian/frontend/nest.webp").read_bytes()
-    with Image.open(io.BytesIO(nest)) as expected, art.decode_capture_image(nest) as decoded:
+    with (
+        Image.open(io.BytesIO(nest)) as expected,
+        art.decode_capture_image(nest) as decoded,
+    ):
         expected.load()
         assert decoded.size == expected.size
         assert decoded.tobytes() == expected.convert("RGBA").tobytes()
@@ -533,12 +678,14 @@ def test_decoder_accepts_png_and_full_empty_nest_webp():
 @pytest.mark.parametrize("row_bytes", [17, 34, 51, 69])
 def test_png_incomplete_or_excess_scanlines_reject(row_bytes):
     from tests.png_fixtures import scanline_png
+
     with pytest.raises(RuntimeError):
         capture_art().decode_capture_image(scanline_png(4, 4, 8, 6, bytes(row_bytes)))
 
 
 def test_png_capture_limits_precede_inflation(monkeypatch):
     from tests.png_fixtures import scanline_png
+
     art = capture_art()
     data = scanline_png(4, 4, 8, 6, bytes(68))
 
@@ -553,70 +700,94 @@ def test_png_capture_limits_precede_inflation(monkeypatch):
 
 
 def test_capture_art_import_and_png_decode_from_frame_cwd():
-    result = subprocess.run([sys.executable, "-c",
-                             "import capture_art; from pathlib import Path; "
-                             "data=Path('../avian/assets/illustrations/corvus-brachyrhynchos.png').read_bytes(); "
-                             "image=capture_art.decode_capture_image(data); "
-                             "assert image.width > 0; image.close()"],
-                            cwd=ROOT / "frame", capture_output=True, text=True, timeout=10)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import capture_art; from pathlib import Path; "
+            "data=Path('../avian/assets/illustrations/corvus-brachyrhynchos.png').read_bytes(); "
+            "image=capture_art.decode_capture_image(data); "
+            "assert image.width > 0; image.close()",
+        ],
+        cwd=ROOT / "frame",
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("width,height,depth,color,interlace,byte_count", [
-    (3, 2, 1, 0, 0, 4),  # Each packed row is one filter plus one sample byte.
-    (5, 3, 2, 0, 0, 9),
-    (3, 2, 4, 0, 0, 6),
-    (3, 2, 1, 3, 0, 4),
-    (3, 2, 16, 0, 0, 14),
-    (3, 2, 16, 2, 0, 38),
-    (3, 2, 16, 4, 0, 26),
-    (3, 2, 16, 6, 0, 50),
-    (1, 1, 8, 6, 1, 5),  # Only Adam7 pass one is nonempty.
-    (1, 2, 8, 6, 1, 10),  # Passes one and seven each contain one pixel.
-    (2, 1, 8, 6, 1, 10),  # Passes one and six each contain one pixel.
-    (2, 2, 8, 6, 1, 19),  # 5 + 5 + 9 bytes in passes one, six, seven.
-    (3, 3, 1, 0, 1, 12),  # Six rows across five nonempty packed passes.
-    (8, 8, 8, 6, 1, 271),  # 256 sample bytes plus 15 filter bytes.
-])
-def test_png_exact_scanline_count_across_formats(width, height, depth, color, interlace, byte_count):
+@pytest.mark.parametrize(
+    "width,height,depth,color,interlace,byte_count",
+    [
+        (3, 2, 1, 0, 0, 4),  # Each packed row is one filter plus one sample byte.
+        (5, 3, 2, 0, 0, 9),
+        (3, 2, 4, 0, 0, 6),
+        (3, 2, 1, 3, 0, 4),
+        (3, 2, 16, 0, 0, 14),
+        (3, 2, 16, 2, 0, 38),
+        (3, 2, 16, 4, 0, 26),
+        (3, 2, 16, 6, 0, 50),
+        (1, 1, 8, 6, 1, 5),  # Only Adam7 pass one is nonempty.
+        (1, 2, 8, 6, 1, 10),  # Passes one and seven each contain one pixel.
+        (2, 1, 8, 6, 1, 10),  # Passes one and six each contain one pixel.
+        (2, 2, 8, 6, 1, 19),  # 5 + 5 + 9 bytes in passes one, six, seven.
+        (3, 3, 1, 0, 1, 12),  # Six rows across five nonempty packed passes.
+        (8, 8, 8, 6, 1, 271),  # 256 sample bytes plus 15 filter bytes.
+    ],
+)
+def test_png_exact_scanline_count_across_formats(
+    width, height, depth, color, interlace, byte_count
+):
     from tests.png_fixtures import scanline_png
+
     art = capture_art()
     good = scanline_png(width, height, depth, color, bytes(byte_count), interlace)
     with art.decode_capture_image(good) as image:
         assert image.size == (width, height)
     for wrong_count in (byte_count - 1, byte_count + 1):
         with pytest.raises(RuntimeError):
-            art.decode_capture_image(scanline_png(width, height, depth, color,
-                                                  bytes(wrong_count), interlace))
+            art.decode_capture_image(
+                scanline_png(width, height, depth, color, bytes(wrong_count), interlace)
+            )
 
 
 def small_webp(kind):
     output = io.BytesIO()
-    Image.new("RGB", (2, 1), (30, 60, 90)).save(output, "WEBP", lossless=kind != b"VP8 ")
+    Image.new("RGB", (2, 1), (30, 60, 90)).save(
+        output, "WEBP", lossless=kind != b"VP8 "
+    )
     data = output.getvalue()
     assert data[12:16] == (b"VP8L" if kind == b"VP8X" else kind)
     if kind == b"VP8X":
         # Extended canvas 2x1, with the unchanged lossless bitstream following.
-        chunks = b"VP8X\x0a\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00" + data[12:]
+        chunks = (
+            b"VP8X\x0a\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00" + data[12:]
+        )
         data = b"RIFF" + struct.pack("<I", len(chunks) + 4) + b"WEBP" + chunks
     return data
 
 
-@pytest.mark.parametrize("kind,offset,dimensions", [
-    (b"VP8 ", 26, b"\x00\x20\x00\x20"),  # 8192x8192 exceeds pixel budget.
-    (b"VP8 ", 26, b"\x01\x20\x01\x00"),  # 8193x1 exceeds edge budget.
-    (b"VP8L", 21, b"\xff\xdf\xff\x07"),
-    (b"VP8L", 21, b"\x00\x20\x00\x00"),
-    (b"VP8X", 24, b"\xff\x1f\x00\xff\x1f\x00"),
-    (b"VP8X", 24, b"\x00\x20\x00\x00\x00\x00"),
-    # A small extended canvas cannot mask an oversized inner VP8L bitstream.
-    (b"VP8X", 39, b"\xff\xdf\xff\x07"),
-    (b"VP8X", 39, b"\x00\x20\x00\x00"),
-])
-def test_webp_dimensions_reject_before_decoder_entry(monkeypatch, kind, offset, dimensions):
+@pytest.mark.parametrize(
+    "kind,offset,dimensions",
+    [
+        (b"VP8 ", 26, b"\x00\x20\x00\x20"),  # 8192x8192 exceeds pixel budget.
+        (b"VP8 ", 26, b"\x01\x20\x01\x00"),  # 8193x1 exceeds edge budget.
+        (b"VP8L", 21, b"\xff\xdf\xff\x07"),
+        (b"VP8L", 21, b"\x00\x20\x00\x00"),
+        (b"VP8X", 24, b"\xff\x1f\x00\xff\x1f\x00"),
+        (b"VP8X", 24, b"\x00\x20\x00\x00\x00\x00"),
+        # A small extended canvas cannot mask an oversized inner VP8L bitstream.
+        (b"VP8X", 39, b"\xff\xdf\xff\x07"),
+        (b"VP8X", 39, b"\x00\x20\x00\x00"),
+    ],
+)
+def test_webp_dimensions_reject_before_decoder_entry(
+    monkeypatch, kind, offset, dimensions
+):
     art = capture_art()
     data = bytearray(small_webp(kind))
-    data[offset:offset + len(dimensions)] = dimensions
+    data[offset : offset + len(dimensions)] = dimensions
 
     def forbidden_decoder(*_args, **_kwargs):
         raise AssertionError("Pillow entered before WebP dimensions were bounded")
@@ -630,25 +801,33 @@ def test_webp_dimensions_reject_before_decoder_entry(monkeypatch, kind, offset, 
 def test_webp_bounded_headers_still_fully_decode(kind):
     art = capture_art()
     data = small_webp(kind)
-    with Image.open(io.BytesIO(data)) as expected, art.decode_capture_image(data) as decoded:
+    with (
+        Image.open(io.BytesIO(data)) as expected,
+        art.decode_capture_image(data) as decoded,
+    ):
         expected.load()
         assert decoded.size == (2, 1)
         assert decoded.tobytes() == expected.convert("RGBA").tobytes()
 
 
-@pytest.mark.parametrize("kind,payload", [
-    (b"VP8 ", b"\x00" * 9),
-    (b"VP8 ", b"\x00" * 10),  # Missing keyframe start code.
-    (b"VP8 ", b"\x01\x00\x00\x9d\x01\x2a\x02\x00\x01\x00"),
-    (b"VP8L", b"\x2f\x00\x00\x00"),
-    (b"VP8L", b"\x00\x01\x00\x00\x00"),  # Incorrect lossless signature.
-    (b"VP8L", b"\x2f\x01\x00\x00\x20"),  # Unsupported version one.
-    (b"VP8X", b"\x00" * 9),
-    (b"VP8X", b"\x00" * 11),
-])
+@pytest.mark.parametrize(
+    "kind,payload",
+    [
+        (b"VP8 ", b"\x00" * 9),
+        (b"VP8 ", b"\x00" * 10),  # Missing keyframe start code.
+        (b"VP8 ", b"\x01\x00\x00\x9d\x01\x2a\x02\x00\x01\x00"),
+        (b"VP8L", b"\x2f\x00\x00\x00"),
+        (b"VP8L", b"\x00\x01\x00\x00\x00"),  # Incorrect lossless signature.
+        (b"VP8L", b"\x2f\x01\x00\x00\x20"),  # Unsupported version one.
+        (b"VP8X", b"\x00" * 9),
+        (b"VP8X", b"\x00" * 11),
+    ],
+)
 def test_webp_invalid_headers_reject_before_decoder_entry(monkeypatch, kind, payload):
     art = capture_art()
-    chunk = kind + struct.pack("<I", len(payload)) + payload + b"\x00" * (len(payload) & 1)
+    chunk = (
+        kind + struct.pack("<I", len(payload)) + payload + b"\x00" * (len(payload) & 1)
+    )
     data = b"RIFF" + struct.pack("<I", len(chunk) + 4) + b"WEBP" + chunk
 
     def forbidden_decoder(*_args, **_kwargs):
@@ -660,10 +839,14 @@ def test_webp_invalid_headers_reject_before_decoder_entry(monkeypatch, kind, pay
 
 
 @pytest.mark.parametrize("kind,header_size", [(b"VP8 ", 10), (b"VP8L", 5)])
-def test_webp_valid_header_without_compressed_pixels_fails_full_decode(kind, header_size):
+def test_webp_valid_header_without_compressed_pixels_fails_full_decode(
+    kind, header_size
+):
     art = capture_art()
-    payload = small_webp(kind)[20:20 + header_size]
-    chunk = kind + struct.pack("<I", len(payload)) + payload + b"\x00" * (len(payload) & 1)
+    payload = small_webp(kind)[20 : 20 + header_size]
+    chunk = (
+        kind + struct.pack("<I", len(payload)) + payload + b"\x00" * (len(payload) & 1)
+    )
     data = b"RIFF" + struct.pack("<I", len(chunk) + 4) + b"WEBP" + chunk
     with pytest.raises(RuntimeError, match="could not be fully decoded"):
         art.decode_capture_image(data)
@@ -694,8 +877,16 @@ def test_compositor_preserves_contain_offsets_fractional_origin_and_alpha():
     art = capture_art()
     overlay = Image.new("RGBA", (10, 10))
     overlay.putpixel((3, 4), (0, 255, 0, 128))
-    records = [{"body": small_png(), "rect": [1.5, 2.5, 4, 4],
-                "fit": "contain", "position": [0.5, 0.5], "shadow": None, "natural": [2, 1]}]
+    records = [
+        {
+            "body": small_png(),
+            "rect": [1.5, 2.5, 4, 4],
+            "fit": "contain",
+            "position": [0.5, 0.5],
+            "shadow": None,
+            "natural": [2, 1],
+        }
+    ]
     output = art.compose_capture(overlay, records, (10, 10), (255, 255, 255))
     expected = Image.new("RGB", (10, 10), "white")
     for y in (4, 5):
@@ -712,9 +903,19 @@ def test_compositor_preserves_contain_offsets_fractional_origin_and_alpha():
 
 def test_compositor_places_measured_shadow_under_art():
     art = capture_art()
-    records = [{"body": small_png(), "rect": [2, 2, 2, 1], "fit": "fill", "position": [0.5, 0.5],
-                "shadow": {"offset": [0, 2], "blur": 0, "color": [0, 0, 0, 64]}, "natural": [2, 1]}]
-    output = art.compose_capture(Image.new("RGBA", (8, 8)), records, (8, 8), (255, 255, 255))
+    records = [
+        {
+            "body": small_png(),
+            "rect": [2, 2, 2, 1],
+            "fit": "fill",
+            "position": [0.5, 0.5],
+            "shadow": {"offset": [0, 2], "blur": 0, "color": [0, 0, 0, 64]},
+            "natural": [2, 1],
+        }
+    ]
+    output = art.compose_capture(
+        Image.new("RGBA", (8, 8)), records, (8, 8), (255, 255, 255)
+    )
     with Image.open(io.BytesIO(output)) as result:
         assert result.getpixel((2, 2)) == (255, 0, 0)
         assert result.getpixel((2, 4)) == (191, 191, 191)
@@ -723,12 +924,21 @@ def test_compositor_places_measured_shadow_under_art():
 
 def test_compositor_rejects_mixed_invalid_art_and_budget_overflows(monkeypatch):
     art = capture_art()
-    item = {"body": small_png(), "rect": [0, 0, 2, 1], "fit": "fill", "position": [0.5, 0.5],
-            "shadow": None, "natural": [2, 1]}
+    item = {
+        "body": small_png(),
+        "rect": [0, 0, 2, 1],
+        "fit": "fill",
+        "position": [0.5, 0.5],
+        "shadow": None,
+        "natural": [2, 1],
+    }
     overlay = Image.new("RGBA", (2, 2))
-    for items in ([item, {**item, "body": small_png()[:-12]}],
-                  [item] * 513, [{**item, "natural": [1, 1]}],
-                  [{**item, "rect": [0, 0, float("nan"), 1]}]):
+    for items in (
+        [item, {**item, "body": small_png()[:-12]}],
+        [item] * 513,
+        [{**item, "natural": [1, 1]}],
+        [{**item, "rect": [0, 0, float("nan"), 1]}],
+    ):
         with pytest.raises(RuntimeError):
             art.compose_capture(overlay, items, (2, 2), (255, 255, 255))
     with pytest.raises(RuntimeError):
@@ -740,13 +950,21 @@ def test_compositor_rejects_mixed_invalid_art_and_budget_overflows(monkeypatch):
 
 def test_response_limits_reject_before_retaining_oversized_art(monkeypatch):
     shoot = load("bounded_shoot", "frame/shoot.py")
-    item = {"src": "http://station/bird", "box": [0, 0, 2, 1], "natural": [2, 1],
-            "fit": "fill", "position": "50% 50%", "filter": "none"}
+    item = {
+        "src": "http://station/bird",
+        "box": [0, 0, 2, 1],
+        "natural": [2, 1],
+        "fit": "fill",
+        "position": "50% 50%",
+        "filter": "none",
+    }
 
     def forbidden_body():
         raise AssertionError("oversized Content-Length must be rejected before body()")
 
-    response = types.SimpleNamespace(ok=True, header_value=lambda _name: "16777217", body=forbidden_body)
+    response = types.SimpleNamespace(
+        ok=True, header_value=lambda _name: "16777217", body=forbidden_body
+    )
     with pytest.raises(RuntimeError):
         shoot._composition_images({"images": [item]}, {item["src"]: response}, 1)
     with pytest.raises(RuntimeError):

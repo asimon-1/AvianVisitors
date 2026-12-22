@@ -1,6 +1,6 @@
-import importlib.util
 import contextlib
 import hashlib
+import importlib.util
 import io
 import json
 import pathlib
@@ -8,9 +8,8 @@ import sys
 import tempfile
 import types
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest import mock
-
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FRAME = ROOT / "frame"
@@ -26,7 +25,9 @@ def load_module(name, path):
 class FrameBirdWeatherTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.birdweather = load_module("frame_birdweather_test", FRAME / "birdweather.py")
+        cls.birdweather = load_module(
+            "frame_birdweather_test", FRAME / "birdweather.py"
+        )
 
     def setUp(self):
         self.birdweather._drawable = None
@@ -34,7 +35,9 @@ class FrameBirdWeatherTests(unittest.TestCase):
     def dims_fixture(self, names):
         temp = tempfile.TemporaryDirectory()
         root = pathlib.Path(temp.name)
-        (root / "dims.json").write_text(json.dumps({name: {} for name in names}), encoding="utf-8")
+        (root / "dims.json").write_text(
+            json.dumps({name: {} for name in names}), encoding="utf-8"
+        )
         apt = root / "apt.js"
         apt.write_text("", encoding="utf-8")
         self.addCleanup(temp.cleanup)
@@ -44,9 +47,21 @@ class FrameBirdWeatherTests(unittest.TestCase):
         station_id = self.birdweather.station_id
         self.assertEqual(station_id("1"), "1")
         self.assertEqual(station_id(2147483647), "2147483647")
-        for value in (None, "", 0, -1, True, 1.5, "01", " 1", "1 ",
-                      "https://app.birdweather.com/stations/1", "token-1",
-                      "1) { id }", "2147483648"):
+        for value in (
+            None,
+            "",
+            0,
+            -1,
+            True,
+            1.5,
+            "01",
+            " 1",
+            "1 ",
+            "https://app.birdweather.com/stations/1",
+            "token-1",
+            "1) { id }",
+            "2147483648",
+        ):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 station_id(value)
 
@@ -54,26 +69,47 @@ class FrameBirdWeatherTests(unittest.TestCase):
         seen = {}
 
         def fake_graphql(query, timeout, variables=None, strict=False):
-            seen.update(query=query, timeout=timeout, variables=variables, strict=strict)
-            return {"data": {
-                "station": {"id": "314"},
-                "topSpecies": [
-                    {"count": 2, "species": {"commonName": "House Sparrow", "scientificName": "Passer domesticus"}},
-                    {"count": 8, "species": {"commonName": "American Crow", "scientificName": "Corvus brachyrhynchos"}},
-                ],
-            }}
+            seen.update(
+                query=query, timeout=timeout, variables=variables, strict=strict
+            )
+            return {
+                "data": {
+                    "station": {"id": "314"},
+                    "topSpecies": [
+                        {
+                            "count": 2,
+                            "species": {
+                                "commonName": "House Sparrow",
+                                "scientificName": "Passer domesticus",
+                            },
+                        },
+                        {
+                            "count": 8,
+                            "species": {
+                                "commonName": "American Crow",
+                                "scientificName": "Corvus brachyrhynchos",
+                            },
+                        },
+                    ],
+                }
+            }
 
         with mock.patch.object(self.birdweather, "_graphql", side_effect=fake_graphql):
-            rows = self.birdweather.top_species_for_station("314", days=7, limit=60, timeout=9)
+            rows = self.birdweather.top_species_for_station(
+                "314", days=7, limit=60, timeout=9
+            )
         self.assertEqual([row["n"] for row in rows], [8, 2])
         self.assertTrue(seen["strict"])
         self.assertEqual(seen["timeout"], 9)
-        self.assertEqual(seen["variables"], {
-            "stationId": "314",
-            "stationIds": ["314"],
-            "period": {"count": 7, "unit": "day"},
-            "limit": 60,
-        })
+        self.assertEqual(
+            seen["variables"],
+            {
+                "stationId": "314",
+                "stationIds": ["314"],
+                "period": {"count": 7, "unit": "day"},
+                "limit": 60,
+            },
+        )
         self.assertNotIn("314", seen["query"])
         self.assertNotIn("ne:", seen["query"])
         self.assertNotIn("sw:", seen["query"])
@@ -84,13 +120,27 @@ class FrameBirdWeatherTests(unittest.TestCase):
             {"data": {"station": {"id": "315"}, "topSpecies": []}},
             {"data": {"station": {"id": "314"}, "topSpecies": {}}},
             {"data": {"station": {"id": "314"}, "topSpecies": [None]}},
-            {"data": {"station": {"id": "314"}, "topSpecies": [{"count": 0, "species": {"scientificName": "Passer domesticus"}}]}},
-            {"data": {"station": {"id": "314"}, "topSpecies": [{"count": 1, "species": {"scientificName": ""}}]}},
+            {
+                "data": {
+                    "station": {"id": "314"},
+                    "topSpecies": [
+                        {"count": 0, "species": {"scientificName": "Passer domesticus"}}
+                    ],
+                }
+            },
+            {
+                "data": {
+                    "station": {"id": "314"},
+                    "topSpecies": [{"count": 1, "species": {"scientificName": ""}}],
+                }
+            },
         )
         for payload in cases:
-            with self.subTest(payload=payload), \
-                    mock.patch.object(self.birdweather, "_graphql", return_value=payload), \
-                    self.assertRaises(self.birdweather.BirdWeatherError):
+            with (
+                self.subTest(payload=payload),
+                mock.patch.object(self.birdweather, "_graphql", return_value=payload),
+                self.assertRaises(self.birdweather.BirdWeatherError),
+            ):
                 self.birdweather.top_species_for_station("314")
 
     def test_valid_station_with_no_detections_is_an_empty_success(self):
@@ -105,11 +155,17 @@ class FrameBirdWeatherTests(unittest.TestCase):
             {"sci": "Corvus brachyrhynchos", "com": "American Crow", "n": 9},
             {"sci": "Passer domesticus", "com": "House Sparrow", "n": 4},
         ]
-        forbidden = mock.Mock(side_effect=AssertionError("station mode used a fallback"))
-        with mock.patch.object(self.birdweather, "top_species_for_station", return_value=rows), \
-                mock.patch.object(self.birdweather, "geocode", forbidden), \
-                mock.patch.object(self.birdweather, "triangulate", forbidden), \
-                mock.patch.object(self.birdweather, "ebird_nearby", forbidden):
+        forbidden = mock.Mock(
+            side_effect=AssertionError("station mode used a fallback")
+        )
+        with (
+            mock.patch.object(
+                self.birdweather, "top_species_for_station", return_value=rows
+            ),
+            mock.patch.object(self.birdweather, "geocode", forbidden),
+            mock.patch.object(self.birdweather, "triangulate", forbidden),
+            mock.patch.object(self.birdweather, "ebird_nearby", forbidden),
+        ):
             result = self.birdweather.species_for_station("314", target=1, apt_js=apt)
         self.assertEqual(result, [rows[1]])
         forbidden.assert_not_called()
@@ -120,76 +176,178 @@ class FrameBirdWeatherTests(unittest.TestCase):
             {"sci": "Passer domesticus", "com": "House Sparrow", "n": 5},
             {"sci": "Corvus brachyrhynchos", "com": "American Crow", "n": 4},
         ]
-        with mock.patch.object(self.birdweather, "top_species_for_station", return_value=rows):
+        with mock.patch.object(
+            self.birdweather, "top_species_for_station", return_value=rows
+        ):
             have, missing = self.birdweather.coverage_for_station("314", apt_js=apt)
         self.assertEqual(have, [rows[0]])
         self.assertEqual(missing, [rows[1]])
 
     def test_zip_midnight_excludes_yesterday_and_never_uses_fallbacks(self):
         today = datetime(2026, 12, 22, 15)
+
         def timestamp(local):
-            return datetime.fromtimestamp(local.timestamp(), timezone.utc).isoformat()
+            return datetime.fromtimestamp(local.timestamp(), UTC).isoformat()
+
         def detection(local, sci, com):
-            return {"timestamp": timestamp(local), "species": {"scientificName": sci, "commonName": com}}
-        payload = {"data": {"detections": {"nodes": [
-            detection(datetime(2026, 12, 21, 23, 59), "Corvus brachyrhynchos", "American Crow"),
-            detection(datetime(2026, 12, 22, 0), "Passer domesticus", "House Sparrow"),
-            detection(datetime(2026, 12, 22, 10), "Passer domesticus", "House Sparrow"),
-            detection(datetime(2026, 12, 22, 11), "Missing bird", "Missing"),
-        ], "pageInfo": {"hasNextPage": False, "endCursor": None}}}}
-        forbidden = mock.Mock(side_effect=AssertionError("midnight mode used older fallback"))
-        with mock.patch.object(self.birdweather, "geocode", return_value=(1, 2)), \
-                mock.patch.object(self.birdweather, "_graphql", return_value=payload), \
-                mock.patch.object(self.birdweather, "triangulate", forbidden), \
-                mock.patch.object(self.birdweather, "ebird_nearby", forbidden):
+            return {
+                "timestamp": timestamp(local),
+                "species": {"scientificName": sci, "commonName": com},
+            }
+
+        payload = {
+            "data": {
+                "detections": {
+                    "nodes": [
+                        detection(
+                            datetime(2026, 12, 21, 23, 59),
+                            "Corvus brachyrhynchos",
+                            "American Crow",
+                        ),
+                        detection(
+                            datetime(2026, 12, 22, 0),
+                            "Passer domesticus",
+                            "House Sparrow",
+                        ),
+                        detection(
+                            datetime(2026, 12, 22, 10),
+                            "Passer domesticus",
+                            "House Sparrow",
+                        ),
+                        detection(
+                            datetime(2026, 12, 22, 11), "Missing bird", "Missing"
+                        ),
+                    ],
+                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                }
+            }
+        }
+        forbidden = mock.Mock(
+            side_effect=AssertionError("midnight mode used older fallback")
+        )
+        with (
+            mock.patch.object(self.birdweather, "geocode", return_value=(1, 2)),
+            mock.patch.object(self.birdweather, "_graphql", return_value=payload),
+            mock.patch.object(self.birdweather, "triangulate", forbidden),
+            mock.patch.object(self.birdweather, "ebird_nearby", forbidden),
+        ):
             rows = self.birdweather.species_for_zip_since_midnight(
-                "94107", radii=(15,), drawable={"passer-domesticus", "corvus-brachyrhynchos"}, today=today)
-        self.assertEqual(rows, [{"sci": "Passer domesticus", "com": "House Sparrow", "n": 2}])
+                "94107",
+                radii=(15,),
+                drawable={"passer-domesticus", "corvus-brachyrhynchos"},
+                today=today,
+            )
+        self.assertEqual(
+            rows, [{"sci": "Passer domesticus", "com": "House Sparrow", "n": 2}]
+        )
         forbidden.assert_not_called()
 
     def test_zip_midnight_empty_today_is_success_but_bad_detection_data_fails(self):
         today = datetime(2026, 12, 22, 15)
-        prior = datetime.fromtimestamp(datetime(2026, 12, 21, 12).timestamp(), timezone.utc).isoformat()
-        yesterday = {"data": {"detections": {"nodes": [
-            {"timestamp": prior, "species": {"scientificName": "Passer domesticus"}},
-        ], "pageInfo": {"hasNextPage": False, "endCursor": None}}}}
+        prior = datetime.fromtimestamp(
+            datetime(2026, 12, 21, 12).timestamp(), UTC
+        ).isoformat()
+        yesterday = {
+            "data": {
+                "detections": {
+                    "nodes": [
+                        {
+                            "timestamp": prior,
+                            "species": {"scientificName": "Passer domesticus"},
+                        },
+                    ],
+                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                }
+            }
+        }
         with mock.patch.object(self.birdweather, "_graphql", return_value=yesterday):
             self.assertEqual(self.birdweather._today_counts(1, 2, 15, today, 20), [])
-        for payload in ({"data": {}}, {"data": {"detections": None}},
-                        {"data": {"detections": {"nodes": []}}},
-                        {"data": {"detections": {"nodes": [None], "pageInfo": {"hasNextPage": False}}}}):
-            with self.subTest(payload=payload), \
-                    mock.patch.object(self.birdweather, "_graphql", return_value=payload), \
-                    self.assertRaises(self.birdweather.BirdWeatherError):
+        for payload in (
+            {"data": {}},
+            {"data": {"detections": None}},
+            {"data": {"detections": {"nodes": []}}},
+            {
+                "data": {
+                    "detections": {"nodes": [None], "pageInfo": {"hasNextPage": False}}
+                }
+            },
+        ):
+            with (
+                self.subTest(payload=payload),
+                mock.patch.object(self.birdweather, "_graphql", return_value=payload),
+                self.assertRaises(self.birdweather.BirdWeatherError),
+            ):
                 self.birdweather._today_counts(1, 2, 15, today, 20)
-        with mock.patch.object(self.birdweather, "_graphql", side_effect=self.birdweather.BirdWeatherError("offline")), \
-                self.assertRaises(self.birdweather.BirdWeatherError):
+        with (
+            mock.patch.object(
+                self.birdweather,
+                "_graphql",
+                side_effect=self.birdweather.BirdWeatherError("offline"),
+            ),
+            self.assertRaises(self.birdweather.BirdWeatherError),
+        ):
             self.birdweather._today_counts(1, 2, 15, today, 20)
 
     def test_zip_midnight_expands_radius_and_keeps_sampled_date(self):
         counts = [[], [{"sci": "Passer domesticus", "com": "House Sparrow", "n": 2}]]
         today = datetime(2026, 12, 22, 15)
-        with mock.patch.object(self.birdweather, "geocode", return_value=(1, 2)), \
-                mock.patch.object(self.birdweather, "_today_counts", side_effect=counts) as detections:
+        with (
+            mock.patch.object(self.birdweather, "geocode", return_value=(1, 2)),
+            mock.patch.object(
+                self.birdweather, "_today_counts", side_effect=counts
+            ) as detections,
+        ):
             rows = self.birdweather.species_for_zip_since_midnight(
-                "94107", radii=(15, 30), drawable={"passer-domesticus"}, today=today)
+                "94107", radii=(15, 30), drawable={"passer-domesticus"}, today=today
+            )
         self.assertEqual(rows, counts[1])
         self.assertEqual([call.args[2] for call in detections.call_args_list], [15, 30])
-        self.assertEqual([call.args[3] for call in detections.call_args_list], [today, today])
+        self.assertEqual(
+            [call.args[3] for call in detections.call_args_list], [today, today]
+        )
 
     def test_zip_midnight_paginates_detections_and_rejects_stuck_cursor(self):
         pages = [
-            {"data": {"detections": {"nodes": [], "pageInfo": {"hasNextPage": True, "endCursor": "next"}}}},
-            {"data": {"detections": {"nodes": [], "pageInfo": {"hasNextPage": False, "endCursor": None}}}},
+            {
+                "data": {
+                    "detections": {
+                        "nodes": [],
+                        "pageInfo": {"hasNextPage": True, "endCursor": "next"},
+                    }
+                }
+            },
+            {
+                "data": {
+                    "detections": {
+                        "nodes": [],
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    }
+                }
+            },
         ]
-        with mock.patch.object(self.birdweather, "_graphql", side_effect=pages) as graphql:
-            self.assertEqual(self.birdweather._today_counts(1, 2, 15, datetime(2026, 12, 22, 15), 20), [])
+        with mock.patch.object(
+            self.birdweather, "_graphql", side_effect=pages
+        ) as graphql:
+            self.assertEqual(
+                self.birdweather._today_counts(
+                    1, 2, 15, datetime(2026, 12, 22, 15), 20
+                ),
+                [],
+            )
         self.assertIsNone(graphql.call_args_list[0].kwargs["variables"]["after"])
         self.assertEqual(graphql.call_args_list[1].kwargs["variables"]["after"], "next")
-        stuck = {"data": {"detections": {"nodes": [],
-                                      "pageInfo": {"hasNextPage": True, "endCursor": "next"}}}}
-        with mock.patch.object(self.birdweather, "_graphql", return_value=stuck), \
-                self.assertRaises(self.birdweather.BirdWeatherError):
+        stuck = {
+            "data": {
+                "detections": {
+                    "nodes": [],
+                    "pageInfo": {"hasNextPage": True, "endCursor": "next"},
+                }
+            }
+        }
+        with (
+            mock.patch.object(self.birdweather, "_graphql", return_value=stuck),
+            self.assertRaises(self.birdweather.BirdWeatherError),
+        ):
             self.birdweather._today_counts(1, 2, 15, datetime(2026, 12, 22, 15), 20)
 
     def test_strict_transport_rejects_errors_and_oversized_bodies(self):
@@ -207,10 +365,18 @@ class FrameBirdWeatherTests(unittest.TestCase):
                 return self.body
 
         for body in (b'{"errors":[{"message":"no"}]}', b"x" * 2_000_001):
-            with self.subTest(size=len(body)), \
-                    mock.patch.object(self.birdweather.urllib.request, "urlopen", return_value=Response(body)), \
-                    self.assertRaises(self.birdweather.BirdWeatherError):
-                self.birdweather._graphql("query Test { station(id: 1) { id } }", 1, strict=True)
+            with (
+                self.subTest(size=len(body)),
+                mock.patch.object(
+                    self.birdweather.urllib.request,
+                    "urlopen",
+                    return_value=Response(body),
+                ),
+                self.assertRaises(self.birdweather.BirdWeatherError),
+            ):
+                self.birdweather._graphql(
+                    "query Test { station(id: 1) { id } }", 1, strict=True
+                )
 
 
 class FrameDisplayTests(unittest.TestCase):
@@ -219,7 +385,9 @@ class FrameDisplayTests(unittest.TestCase):
         cls.birdweather = load_module("birdweather", FRAME / "birdweather.py")
         modules = {"birdweather": cls.birdweather}
         if sys.version_info < (3, 11):
-            modules["tomli"] = sys.modules.get("tomli", types.SimpleNamespace(load=lambda _stream: {}))
+            modules["tomli"] = sys.modules.get(
+                "tomli", types.SimpleNamespace(load=lambda _stream: {})
+            )
         module_patch = mock.patch.dict(sys.modules, modules)
         module_patch.start()
         cls.addClassCleanup(module_patch.stop)
@@ -231,20 +399,38 @@ class FrameDisplayTests(unittest.TestCase):
         return cfg
 
     def test_display_routes_station_and_preserves_zip_mode(self):
-        with mock.patch.object(self.birdweather, "species_for_station", return_value=[]) as station, \
-                mock.patch.object(self.birdweather, "species_for_zip", return_value=[]) as zip_mode:
-            self.assertEqual(self.display.fetch_species(self.config(bw_station_id="314")), [])
+        with (
+            mock.patch.object(
+                self.birdweather, "species_for_station", return_value=[]
+            ) as station,
+            mock.patch.object(
+                self.birdweather, "species_for_zip", return_value=[]
+            ) as zip_mode,
+        ):
+            self.assertEqual(
+                self.display.fetch_species(self.config(bw_station_id="314")), []
+            )
             station.assert_called_once_with("314", days=7)
             zip_mode.assert_not_called()
 
-        with mock.patch.object(self.birdweather, "species_for_station", return_value=[]) as station, \
-                mock.patch.object(self.birdweather, "species_for_zip", return_value=[]) as zip_mode:
+        with (
+            mock.patch.object(
+                self.birdweather, "species_for_station", return_value=[]
+            ) as station,
+            mock.patch.object(
+                self.birdweather, "species_for_zip", return_value=[]
+            ) as zip_mode,
+        ):
             self.assertEqual(self.display.fetch_species(self.config(zip="94107")), [])
             zip_mode.assert_called_once_with("94107", country="us", days=7)
             station.assert_not_called()
 
-        with mock.patch.object(self.birdweather, "species_for_zip_since_midnight", return_value=[]) as midnight, \
-                mock.patch.object(self.birdweather, "species_for_zip") as rolling:
+        with (
+            mock.patch.object(
+                self.birdweather, "species_for_zip_since_midnight", return_value=[]
+            ) as midnight,
+            mock.patch.object(self.birdweather, "species_for_zip") as rolling,
+        ):
             now = datetime(2026, 12, 22, 15)
             cfg = self.config(zip="94107", bw_since_midnight=True, _bw_now=now)
             self.assertEqual(self.display.fetch_species(cfg), [])
@@ -253,10 +439,18 @@ class FrameDisplayTests(unittest.TestCase):
 
     def test_midnight_scope_changes_with_date_even_when_list_is_empty(self):
         cfg = self.config(zip="94107", bw_since_midnight=True)
-        yesterday = self.display.signature([], self.display.birdweather_signature_scope(
-            {**cfg, "_bw_now": datetime(2026, 12, 21, 15)}))
-        today = self.display.signature([], self.display.birdweather_signature_scope(
-            {**cfg, "_bw_now": datetime(2026, 12, 22, 15)}))
+        yesterday = self.display.signature(
+            [],
+            self.display.birdweather_signature_scope(
+                {**cfg, "_bw_now": datetime(2026, 12, 21, 15)}
+            ),
+        )
+        today = self.display.signature(
+            [],
+            self.display.birdweather_signature_scope(
+                {**cfg, "_bw_now": datetime(2026, 12, 22, 15)}
+            ),
+        )
         self.assertNotEqual(yesterday, today)
 
     def test_display_rejects_ambiguous_or_missing_birdweather_locator(self):
@@ -266,10 +460,14 @@ class FrameDisplayTests(unittest.TestCase):
 
     def test_station_identity_is_part_of_change_signature(self):
         species = [{"sci": "Passer domesticus", "n": 5}]
-        first = self.display.signature(species, self.display.birdweather_signature_scope(
-            self.config(bw_station_id="314")))
-        second = self.display.signature(species, self.display.birdweather_signature_scope(
-            self.config(bw_station_id="315")))
+        first = self.display.signature(
+            species,
+            self.display.birdweather_signature_scope(self.config(bw_station_id="314")),
+        )
+        second = self.display.signature(
+            species,
+            self.display.birdweather_signature_scope(self.config(bw_station_id="315")),
+        )
         self.assertNotEqual(first, second)
 
     def test_unscoped_signature_stays_compatible_with_existing_frames(self):
@@ -292,46 +490,72 @@ class FrameShootTests(unittest.TestCase):
 
     def test_birdweather_title_defaults_do_not_override_empty_strings(self):
         calls = []
-        with mock.patch.object(self.shoot, "_serve_frontend", return_value=(object(), 1234)), \
-                mock.patch.object(self.shoot, "shoot", side_effect=lambda *args, **kwargs: calls.append(kwargs)):
+        with (
+            mock.patch.object(
+                self.shoot, "_serve_frontend", return_value=(object(), 1234)
+            ),
+            mock.patch.object(
+                self.shoot,
+                "shoot",
+                side_effect=lambda *args, **kwargs: calls.append(kwargs),
+            ),
+        ):
             self.shoot.shoot_birdweather("out.png", [], title="", subtitle="")
             self.shoot.shoot_birdweather("out.png", [], title=None, subtitle=None)
         self.assertEqual((calls[0]["title"], calls[0]["subtitle"]), ("", ""))
-        self.assertEqual((calls[1]["title"], calls[1]["subtitle"]),
-                         ("Avian Visitors", "Heard Today"))
+        self.assertEqual(
+            (calls[1]["title"], calls[1]["subtitle"]), ("Avian Visitors", "Heard Today")
+        )
 
 
 class FrameGeneratorTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.birdweather = sys.modules.get("birdweather") or load_module(
-            "birdweather", FRAME / "birdweather.py")
+            "birdweather", FRAME / "birdweather.py"
+        )
         module_patch = mock.patch.dict(sys.modules, {"birdweather": cls.birdweather})
         module_patch.start()
         cls.addClassCleanup(module_patch.stop)
-        cls.generator = load_module("frame_generator_test", FRAME / "generate_illustrations.py")
+        cls.generator = load_module(
+            "frame_generator_test", FRAME / "generate_illustrations.py"
+        )
 
     def test_generator_routes_station_and_preserves_zip_mode(self):
-        with mock.patch.object(self.birdweather, "coverage_for_station", return_value=([{}], [])) as station, \
-                mock.patch.object(sys, "argv", ["generate_illustrations.py", "--station-id", "314"]), \
-                contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.object(
+                self.birdweather, "coverage_for_station", return_value=([{}], [])
+            ) as station,
+            mock.patch.object(
+                sys, "argv", ["generate_illustrations.py", "--station-id", "314"]
+            ),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             self.assertEqual(self.generator.main(), 0)
             station.assert_called_once_with("314", 15)
 
-        with mock.patch.object(self.birdweather, "coverage_for_zip", return_value=([{}], [])) as zip_mode, \
-                mock.patch.object(sys, "argv", ["generate_illustrations.py", "--zip", "94107"]), \
-                contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.object(
+                self.birdweather, "coverage_for_zip", return_value=([{}], [])
+            ) as zip_mode,
+            mock.patch.object(
+                sys, "argv", ["generate_illustrations.py", "--zip", "94107"]
+            ),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             self.assertEqual(self.generator.main(), 0)
             zip_mode.assert_called_once_with("94107", "us", 15)
 
     def test_generator_requires_exactly_one_locator(self):
         for args in ([], ["--zip", "94107", "--station-id", "314"]):
-            with self.subTest(args=args), mock.patch.object(
-                    sys, "argv", ["generate_illustrations.py", *args]), \
-                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            with (
+                self.subTest(args=args),
+                mock.patch.object(sys, "argv", ["generate_illustrations.py", *args]),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as raised,
+            ):
                 self.generator.main()
             self.assertEqual(raised.exception.code, 2)
-
 
 
 class FrameConfigContractTests(unittest.TestCase):
@@ -356,7 +580,7 @@ class FrameConfigContractTests(unittest.TestCase):
 
     def test_exact_station_contract_accepts_only_the_requested_station(self):
         station = (
-            '# birdframe-mode: birdweather\n'
+            "# birdframe-mode: birdweather\n"
             'species_source = "birdweather"\n'
             'bw_station_id = "314"\n'
             'shoot_title = ""\n'
@@ -373,7 +597,7 @@ class FrameConfigContractTests(unittest.TestCase):
 
     def test_zip_image_and_preserved_local_contracts_remain_supported(self):
         zip_config = (
-            '# birdframe-mode: birdweather\n'
+            "# birdframe-mode: birdweather\n"
             'species_source = "birdweather"\n'
             'zip = "SW1A 1AA"\n'
             'bw_country = "gb"\n'
@@ -394,9 +618,9 @@ class FrameConfigContractTests(unittest.TestCase):
         )
 
         image = (
-            '# birdframe-mode: image\n'
+            "# birdframe-mode: image\n"
             'image_url = "https://bird.example/frame.png"\n'
-            'shoot = false\n'
+            "shoot = false\n"
         )
         self.assertTrue(
             self.verify(
@@ -413,14 +637,8 @@ class FrameConfigContractTests(unittest.TestCase):
             )
         )
 
-        local = (
-            'base_url = "https://birds.example.test"\n'
-            'shoot = true\n'
-        )
-        preserved_image = (
-            'image = "~/.birdframe/frame.png"\n'
-            'shoot = false\n'
-        )
+        local = 'base_url = "https://birds.example.test"\nshoot = true\n'
+        preserved_image = 'image = "~/.birdframe/frame.png"\nshoot = false\n'
         self.assertTrue(self.verify(local, "local"))
         self.assertTrue(self.verify(preserved_image, "local"))
         for bad_url in (
@@ -441,37 +659,37 @@ class FrameConfigContractTests(unittest.TestCase):
         malformed_station = (
             '# birdframe-mode: birdweather\nbw_station_id = "314"\n',
             (
-                '# birdframe-mode: birdweather\n'
+                "# birdframe-mode: birdweather\n"
                 'species_source = "birdweather"\n'
-                '[wrong]\n'
+                "[wrong]\n"
                 'bw_station_id = "314"\n'
             ),
             (
-                '# birdframe-mode: birdweather\n'
+                "# birdframe-mode: birdweather\n"
                 'species_source = "birdweather"\n'
                 'bw_station_id = "314\n'
             ),
             (
-                '# birdframe-mode: birdweather\n'
+                "# birdframe-mode: birdweather\n"
                 'species_source = "birdweather"\n'
                 'bw_station_id = "313"\n'
                 'bw_station_id = "314"\n'
             ),
             (
-                '# birdframe-mode: birdweather\n'
+                "# birdframe-mode: birdweather\n"
                 'notes = """\n'
                 'species_source = "birdweather"\n'
                 'bw_station_id = "314"\n'
                 '"""\n'
             ),
             (
-                '# birdframe-mode: birdweather\n'
+                "# birdframe-mode: birdweather\n"
                 'species_source = "birdweather"\n'
                 'bw_station_id = "314"\n'
                 '"zip" = "94107"\n'
             ),
             (
-                '# birdframe-mode: birdweather\n'
+                "# birdframe-mode: birdweather\n"
                 'species_source = "birdweather"\n'
                 'bw_station_id = "314"\n'
                 'bw_station_id.extra = "x"\n'
@@ -488,9 +706,7 @@ class FrameConfigContractTests(unittest.TestCase):
                 )
 
         malformed_zip = (
-            '# birdframe-mode: birdweather\n'
-            'zip = "94107"\n'
-            'bw_country = "us"\n'
+            '# birdframe-mode: birdweather\nzip = "94107"\nbw_country = "us"\n'
         )
         self.assertFalse(
             self.verify(
@@ -501,9 +717,9 @@ class FrameConfigContractTests(unittest.TestCase):
         )
 
         ineffective_image = (
-            '# birdframe-mode: image\n'
+            "# birdframe-mode: image\n"
             'image_url = "https://bird.example/frame.png"\n'
-            'shoot = true\n'
+            "shoot = true\n"
         )
         self.assertFalse(
             self.verify(
@@ -514,9 +730,9 @@ class FrameConfigContractTests(unittest.TestCase):
         )
 
         disguised_image = (
-            '# birdframe-mode: image\n'
+            "# birdframe-mode: image\n"
             'image_url = "https://bird.example/frame.png"\n'
-            'shoot = false\n'
+            "shoot = false\n"
             '"species_source" = "birdweather"\n'
             '"bw_station_id" = "314"\n'
         )
@@ -529,9 +745,9 @@ class FrameConfigContractTests(unittest.TestCase):
         )
 
         disguised_local = (
-            '# birdframe-mode: local\n'
+            "# birdframe-mode: local\n"
             'base_url = "http://birdnet.local"\n'
-            'shoot = true\n'
+            "shoot = true\n"
             'species_source = "birdweather"\n'
             'bw_station_id = "314"\n'
         )
@@ -540,7 +756,7 @@ class FrameConfigContractTests(unittest.TestCase):
         malformed_preserved_image = (
             'image_url = { hidden = "source" }\n'
             'image = "/tmp/frame.png"\n'
-            'shoot = false\n'
+            "shoot = false\n"
         )
         self.assertFalse(self.verify(malformed_preserved_image, "local"))
 
@@ -561,7 +777,7 @@ class FrameInstallerSourceTests(unittest.TestCase):
         )
         self.assertIn('"$FRAME/config_contract.py"', installer)
         self.assertNotIn(
-            '"$FRAME/.venv/bin/python" -c \'import tomllib\'',
+            "\"$FRAME/.venv/bin/python\" -c 'import tomllib'",
             installer,
         )
         self.assertIn('printf "%s\\n" "OnActiveSec=2min"', installer)

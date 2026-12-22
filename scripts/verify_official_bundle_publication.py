@@ -5,6 +5,7 @@ This program is deliberately read-only. It maps reviewed local sources to the
 content-addressed R2 keys consumed by the public Worker, but never uploads,
 deletes, or mutates either local files or remote state.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -19,11 +20,9 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO
 
-
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "avian" / "scripts"))
 import bundle_manager as manager
-
 
 LOCK_FORMAT = "avian-visitors-official-publication-lock"
 LOCK_VERSION = 1
@@ -70,7 +69,11 @@ def checked_relative(value: object, label: str) -> str:
     if not isinstance(value, str) or not value:
         raise VerificationError(f"{label} is invalid")
     path = PurePosixPath(value)
-    if path.is_absolute() or str(path) != value or any(part in {"", ".", ".."} for part in path.parts):
+    if (
+        path.is_absolute()
+        or str(path) != value
+        or any(part in {"", ".", ".."} for part in path.parts)
+    ):
         raise VerificationError(f"{label} is not a canonical relative path")
     return value
 
@@ -92,13 +95,22 @@ def load_lock(path: Path) -> dict:
         value = json.loads(checked_file(path, 256 * 1024))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise VerificationError("publication lock is not valid JSON") from exc
-    required = {"format", "format_version", "origin", "routes", "payloads", "publication"}
+    required = {
+        "format",
+        "format_version",
+        "origin",
+        "routes",
+        "payloads",
+        "publication",
+    }
     if not isinstance(value, dict) or set(value) != required:
         raise VerificationError("publication lock has an invalid shape")
     if value["format"] != LOCK_FORMAT or value["format_version"] != LOCK_VERSION:
         raise VerificationError("publication lock format is unsupported")
     if value["origin"] != ORIGIN or value["routes"] != ROUTES:
-        raise VerificationError("publication lock does not name the canonical Worker contract")
+        raise VerificationError(
+            "publication lock does not name the canonical Worker contract"
+        )
     payloads = value["payloads"]
     if not isinstance(payloads, list) or not payloads:
         raise VerificationError("publication lock has no payloads")
@@ -106,8 +118,15 @@ def load_lock(path: Path) -> dict:
     seen_manifests: set[str] = set()
     for payload in payloads:
         required_payload = {
-            "authority", "id", "version", "manifest_sha256", "manifest_bytes",
-            "object_count", "object_bytes", "object_inventory_sha256", "source",
+            "authority",
+            "id",
+            "version",
+            "manifest_sha256",
+            "manifest_bytes",
+            "object_count",
+            "object_bytes",
+            "object_inventory_sha256",
+            "source",
         }
         if not isinstance(payload, dict) or set(payload) != required_payload:
             raise VerificationError("publication lock payload has an invalid shape")
@@ -131,14 +150,21 @@ def load_lock(path: Path) -> dict:
         for field in ("manifest_bytes", "object_count", "object_bytes"):
             checked_count(payload[field], field)
         source = payload["source"]
-        if not isinstance(source, dict) or source.get("kind") not in {"object-tree", "zip"}:
+        if not isinstance(source, dict) or source.get("kind") not in {
+            "object-tree",
+            "zip",
+        }:
             raise VerificationError("publication source is invalid")
         if source["kind"] == "object-tree":
             if set(source) != {"kind", "manifest"}:
                 raise VerificationError("object-tree source has an invalid shape")
         else:
             if set(source) != {
-                "kind", "manifest", "archive", "archive_sha256", "archive_bytes"
+                "kind",
+                "manifest",
+                "archive",
+                "archive_sha256",
+                "archive_bytes",
             }:
                 raise VerificationError("zip source has an invalid shape")
             checked_relative(source["archive"], "archive path")
@@ -147,8 +173,13 @@ def load_lock(path: Path) -> dict:
         checked_relative(source["manifest"], "manifest path")
     publication = value["publication"]
     required_publication = {
-        "manifest_count", "manifest_bytes", "object_count", "object_bytes",
-        "file_count", "total_bytes", "plan_sha256",
+        "manifest_count",
+        "manifest_bytes",
+        "object_count",
+        "object_bytes",
+        "file_count",
+        "total_bytes",
+        "plan_sha256",
     }
     if not isinstance(publication, dict) or set(publication) != required_publication:
         raise VerificationError("publication summary has an invalid shape")
@@ -162,11 +193,13 @@ def object_inventory(manifest: dict) -> list[dict]:
     result = []
     for bird in manifest["species"]:
         for pose in bird["poses"]:
-            result.append({
-                "file": pose["file"],
-                "sha256": pose["sha256"],
-                "bytes": pose["bytes"],
-            })
+            result.append(
+                {
+                    "file": pose["file"],
+                    "sha256": pose["sha256"],
+                    "bytes": pose["bytes"],
+                }
+            )
     return result
 
 
@@ -183,22 +216,37 @@ def inventory_sha256(items: list[dict]) -> str:
 
 
 def validate_manifest(raw: bytes, payload: dict) -> tuple[dict, list[dict]]:
-    if len(raw) != payload["manifest_bytes"] or hashlib.sha256(raw).hexdigest() != payload["manifest_sha256"]:
-        raise VerificationError(f"manifest bytes do not match the lock: {payload['authority']}:{payload['id']}")
+    if (
+        len(raw) != payload["manifest_bytes"]
+        or hashlib.sha256(raw).hexdigest() != payload["manifest_sha256"]
+    ):
+        raise VerificationError(
+            f"manifest bytes do not match the lock: {payload['authority']}:{payload['id']}"
+        )
     try:
         parsed = json.loads(raw)
         manifest = manager.validate_manifest(parsed)
     except (UnicodeDecodeError, json.JSONDecodeError, manager.BundleError) as exc:
-        raise VerificationError(f"locked manifest is invalid: {payload['authority']}:{payload['id']}") from exc
+        raise VerificationError(
+            f"locked manifest is invalid: {payload['authority']}:{payload['id']}"
+        ) from exc
     if manifest["id"] != payload["id"] or manifest["version"] != payload["version"]:
-        raise VerificationError(f"manifest identity does not match the lock: {payload['authority']}:{payload['id']}")
+        raise VerificationError(
+            f"manifest identity does not match the lock: {payload['authority']}:{payload['id']}"
+        )
     items = object_inventory(manifest)
     if len(items) != payload["object_count"]:
-        raise VerificationError(f"manifest object count does not match the lock: {payload['authority']}:{payload['id']}")
+        raise VerificationError(
+            f"manifest object count does not match the lock: {payload['authority']}:{payload['id']}"
+        )
     if sum(item["bytes"] for item in items) != payload["object_bytes"]:
-        raise VerificationError(f"manifest object bytes do not match the lock: {payload['authority']}:{payload['id']}")
+        raise VerificationError(
+            f"manifest object bytes do not match the lock: {payload['authority']}:{payload['id']}"
+        )
     if inventory_sha256(items) != payload["object_inventory_sha256"]:
-        raise VerificationError(f"manifest inventory does not match the lock: {payload['authority']}:{payload['id']}")
+        raise VerificationError(
+            f"manifest inventory does not match the lock: {payload['authority']}:{payload['id']}"
+        )
     return manifest, items
 
 
@@ -221,8 +269,13 @@ def object_key(digest: str) -> str:
 def add_plan_record(plan: dict[str, dict], record: dict) -> None:
     existing = plan.get(record["r2_key"])
     if existing is not None:
-        if (existing["sha256"], existing["bytes"]) != (record["sha256"], record["bytes"]):
-            raise VerificationError("publication contains a conflicting content-addressed key")
+        if (existing["sha256"], existing["bytes"]) != (
+            record["sha256"],
+            record["bytes"],
+        ):
+            raise VerificationError(
+                "publication contains a conflicting content-addressed key"
+            )
         return
     plan[record["r2_key"]] = record
 
@@ -253,7 +306,9 @@ def plan_summary(plan: dict[str, dict]) -> dict:
 def validate_summary(plan: dict[str, dict], lock: dict) -> dict:
     summary = plan_summary(plan)
     if summary != lock["publication"]:
-        raise VerificationError("derived publication plan does not match the locked summary")
+        raise VerificationError(
+            "derived publication plan does not match the locked summary"
+        )
     return summary
 
 
@@ -264,7 +319,9 @@ def load_catalog(path: Path) -> dict:
         raise VerificationError(f"catalog is not valid JSON: {path}") from exc
 
 
-def validate_catalogs(lock: dict, station_catalog_path: Path, discovery_catalog_path: Path) -> None:
+def validate_catalogs(
+    lock: dict, station_catalog_path: Path, discovery_catalog_path: Path
+) -> None:
     try:
         station = manager.validate_catalog(load_catalog(station_catalog_path))
     except manager.BundleError as exc:
@@ -272,37 +329,64 @@ def validate_catalogs(lock: dict, station_catalog_path: Path, discovery_catalog_
     discovery = load_catalog(discovery_catalog_path)
     if not isinstance(discovery, dict) or not isinstance(discovery.get("packs"), list):
         raise VerificationError("public discovery catalog has an invalid shape")
-    station_packs = {(item["id"], item.get("version")): item for item in station["packs"]}
+    station_packs = {
+        (item["id"], item.get("version")): item for item in station["packs"]
+    }
     discovery_packs = {
         (item.get("id"), item.get("version")): item
-        for item in discovery["packs"] if isinstance(item, dict)
+        for item in discovery["packs"]
+        if isinstance(item, dict)
     }
     for payload in lock["payloads"]:
-        index = station_packs if payload["authority"] == "station-install" else discovery_packs
+        index = (
+            station_packs
+            if payload["authority"] == "station-install"
+            else discovery_packs
+        )
         pack = index.get((payload["id"], payload["version"]))
         if pack is None:
-            raise VerificationError(f"catalog is missing locked payload: {payload['authority']}:{payload['id']}")
+            raise VerificationError(
+                f"catalog is missing locked payload: {payload['authority']}:{payload['id']}"
+            )
         manifest = pack.get("manifest")
         if not isinstance(manifest, dict):
-            raise VerificationError(f"catalog manifest is missing: {payload['authority']}:{payload['id']}")
-        if manifest.get("sha256") != payload["manifest_sha256"] or manifest.get("url") != manifest_url(payload["manifest_sha256"]):
-            raise VerificationError(f"catalog manifest identity is not locked: {payload['authority']}:{payload['id']}")
+            raise VerificationError(
+                f"catalog manifest is missing: {payload['authority']}:{payload['id']}"
+            )
+        if manifest.get("sha256") != payload["manifest_sha256"] or manifest.get(
+            "url"
+        ) != manifest_url(payload["manifest_sha256"]):
+            raise VerificationError(
+                f"catalog manifest identity is not locked: {payload['authority']}:{payload['id']}"
+            )
         if payload["authority"] == "station-install":
-            if manifest.get("bytes") != payload["manifest_bytes"] or pack.get("archive_bytes") != payload["object_bytes"]:
-                raise VerificationError(f"station catalog byte counts are not locked: {payload['id']}")
+            if (
+                manifest.get("bytes") != payload["manifest_bytes"]
+                or pack.get("archive_bytes") != payload["object_bytes"]
+            ):
+                raise VerificationError(
+                    f"station catalog byte counts are not locked: {payload['id']}"
+                )
 
 
 def verify_plain_file(path: Path, digest: str, size: int) -> None:
     if not path.is_file() or path.is_symlink() or path.stat().st_size != size:
-        raise VerificationError(f"publication object is missing or has the wrong size: {path}")
+        raise VerificationError(
+            f"publication object is missing or has the wrong size: {path}"
+        )
     with path.open("rb") as source:
         actual_digest, actual_size = sha256_stream(source)
     if actual_size != size or actual_digest != digest:
         raise VerificationError(f"publication object checksum does not match: {path}")
 
 
-def verify_local(lock: dict, station_root: Path, discovery_root: Path,
-                 station_catalog: Path, discovery_catalog: Path) -> tuple[dict, list[dict]]:
+def verify_local(
+    lock: dict,
+    station_root: Path,
+    discovery_root: Path,
+    station_catalog: Path,
+    discovery_catalog: Path,
+) -> tuple[dict, list[dict]]:
     if not station_root.is_dir() or station_root.is_symlink():
         raise VerificationError("station publication root is missing or linked")
     if not discovery_root.is_dir() or discovery_root.is_symlink():
@@ -317,11 +401,17 @@ def verify_local(lock: dict, station_root: Path, discovery_root: Path,
         raw = checked_file(manifest_path, MAX_MANIFEST)
         manifest, items = validate_manifest(raw, payload)
         digest = payload["manifest_sha256"]
-        add_plan_record(plan, {
-            "kind": "manifest", "r2_key": manifest_key(digest),
-            "url": manifest_url(digest), "sha256": digest, "bytes": len(raw),
-            "source": {"path": str(manifest_path)},
-        })
+        add_plan_record(
+            plan,
+            {
+                "kind": "manifest",
+                "r2_key": manifest_key(digest),
+                "url": manifest_url(digest),
+                "sha256": digest,
+                "bytes": len(raw),
+                "source": {"path": str(manifest_path)},
+            },
+        )
         if source["kind"] == "object-tree":
             expected_tree_files.add(manifest_path)
             for item in items:
@@ -329,49 +419,85 @@ def verify_local(lock: dict, station_root: Path, discovery_root: Path,
                 path = root / "objects" / "sha256" / digest[:2] / f"{digest}.png"
                 verify_plain_file(path, digest, item["bytes"])
                 expected_tree_files.add(path)
-                add_plan_record(plan, {
-                    "kind": "object", "r2_key": object_key(digest),
-                    "url": object_url(digest), "sha256": digest, "bytes": item["bytes"],
-                    "source": {"path": str(path)},
-                })
+                add_plan_record(
+                    plan,
+                    {
+                        "kind": "object",
+                        "r2_key": object_key(digest),
+                        "url": object_url(digest),
+                        "sha256": digest,
+                        "bytes": item["bytes"],
+                        "source": {"path": str(path)},
+                    },
+                )
             continue
 
         archive_path = root / source["archive"]
         if not archive_path.is_file() or archive_path.is_symlink():
-            raise VerificationError(f"publication archive is missing or linked: {archive_path}")
+            raise VerificationError(
+                f"publication archive is missing or linked: {archive_path}"
+            )
         if archive_path.stat().st_size != source["archive_bytes"]:
-            raise VerificationError(f"publication archive size does not match: {archive_path}")
+            raise VerificationError(
+                f"publication archive size does not match: {archive_path}"
+            )
         with archive_path.open("rb") as archive_source:
             archive_digest, archive_size = sha256_stream(archive_source)
-        if archive_size != source["archive_bytes"] or archive_digest != source["archive_sha256"]:
-            raise VerificationError(f"publication archive checksum does not match: {archive_path}")
+        if (
+            archive_size != source["archive_bytes"]
+            or archive_digest != source["archive_sha256"]
+        ):
+            raise VerificationError(
+                f"publication archive checksum does not match: {archive_path}"
+            )
         try:
             with zipfile.ZipFile(archive_path) as archive:
                 infos = archive.infolist()
                 names = [info.filename for info in infos]
                 expected = {"manifest.json", *(item["file"] for item in items)}
                 if len(names) != len(set(names)) or set(names) != expected:
-                    raise VerificationError(f"publication archive inventory is not exact: {archive_path}")
+                    raise VerificationError(
+                        f"publication archive inventory is not exact: {archive_path}"
+                    )
                 if archive.read("manifest.json") != raw:
-                    raise VerificationError(f"archive manifest differs from its locked file: {archive_path}")
+                    raise VerificationError(
+                        f"archive manifest differs from its locked file: {archive_path}"
+                    )
                 for item in items:
                     digest = item["sha256"]
                     info = archive.getinfo(item["file"])
                     if info.file_size != item["bytes"] or info.flag_bits & 1:
-                        raise VerificationError(f"archive object metadata does not match: {item['file']}")
+                        raise VerificationError(
+                            f"archive object metadata does not match: {item['file']}"
+                        )
                     with archive.open(info) as object_source:
                         actual_digest, actual_size = sha256_stream(object_source)
                     if actual_size != item["bytes"] or actual_digest != digest:
-                        raise VerificationError(f"archive object checksum does not match: {item['file']}")
-                    add_plan_record(plan, {
-                        "kind": "object", "r2_key": object_key(digest),
-                        "url": object_url(digest), "sha256": digest, "bytes": item["bytes"],
-                        "source": {"archive": str(archive_path), "member": item["file"]},
-                    })
+                        raise VerificationError(
+                            f"archive object checksum does not match: {item['file']}"
+                        )
+                    add_plan_record(
+                        plan,
+                        {
+                            "kind": "object",
+                            "r2_key": object_key(digest),
+                            "url": object_url(digest),
+                            "sha256": digest,
+                            "bytes": item["bytes"],
+                            "source": {
+                                "archive": str(archive_path),
+                                "member": item["file"],
+                            },
+                        },
+                    )
         except zipfile.BadZipFile as exc:
-            raise VerificationError(f"publication archive is invalid: {archive_path}") from exc
+            raise VerificationError(
+                f"publication archive is invalid: {archive_path}"
+            ) from exc
 
-    actual_tree_files = {path for path in station_root.rglob("*") if path.is_file() or path.is_symlink()}
+    actual_tree_files = {
+        path for path in station_root.rglob("*") if path.is_file() or path.is_symlink()
+    }
     if actual_tree_files != expected_tree_files:
         missing = len(expected_tree_files - actual_tree_files)
         unexpected = len(actual_tree_files - expected_tree_files)
@@ -389,11 +515,17 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def public_request(url: str, method: str, maximum: int) -> tuple[dict[str, str], bytes]:
     request = urllib.request.Request(
-        url, method=method,
-        headers={"Accept-Encoding": "identity", "User-Agent": "AvianVisitors-publication-smoke/1"},
+        url,
+        method=method,
+        headers={
+            "Accept-Encoding": "identity",
+            "User-Agent": "AvianVisitors-publication-smoke/1",
+        },
     )
     try:
-        with urllib.request.build_opener(NoRedirect).open(request, timeout=30) as response:
+        with urllib.request.build_opener(NoRedirect).open(
+            request, timeout=30
+        ) as response:
             status = response.status
             headers = {name.lower(): value for name, value in response.headers.items()}
             raw = b"" if method == "HEAD" else response.read(maximum + 1)
@@ -409,11 +541,19 @@ def public_request(url: str, method: str, maximum: int) -> tuple[dict[str, str],
     return headers, raw
 
 
-def validate_headers(headers: dict[str, str], media_type: str, expected_size: int, label: str) -> None:
+def validate_headers(
+    headers: dict[str, str], media_type: str, expected_size: int, label: str
+) -> None:
     if headers.get("content-type", "").split(";", 1)[0].strip().lower() != media_type:
         raise VerificationError(f"{label} has the wrong content type")
-    cache = {part.strip().lower() for part in headers.get("cache-control", "").split(",")}
-    if "public" not in cache or "immutable" not in cache or "max-age=31536000" not in cache:
+    cache = {
+        part.strip().lower() for part in headers.get("cache-control", "").split(",")
+    }
+    if (
+        "public" not in cache
+        or "immutable" not in cache
+        or "max-age=31536000" not in cache
+    ):
         raise VerificationError(f"{label} is missing immutable cache controls")
     if headers.get("x-content-type-options", "").lower() != "nosniff":
         raise VerificationError(f"{label} is missing nosniff")
@@ -426,7 +566,9 @@ def verify_live_object(item: dict, head_only: bool) -> None:
     method = "HEAD" if head_only else "GET"
     headers, raw = public_request(item["url"], method, item["bytes"])
     validate_headers(headers, "image/png", item["bytes"], item["url"])
-    if not head_only and (len(raw) != item["bytes"] or hashlib.sha256(raw).hexdigest() != item["sha256"]):
+    if not head_only and (
+        len(raw) != item["bytes"] or hashlib.sha256(raw).hexdigest() != item["sha256"]
+    ):
         raise VerificationError(f"live object bytes do not match: {item['url']}")
 
 
@@ -438,16 +580,30 @@ def verify_live(lock: dict, head_only: bool, workers: int) -> tuple[dict, list[d
         headers, raw = public_request(url, "GET", payload["manifest_bytes"])
         validate_headers(headers, "application/json", payload["manifest_bytes"], url)
         _manifest, items = validate_manifest(raw, payload)
-        add_plan_record(plan, {
-            "kind": "manifest", "r2_key": manifest_key(digest), "url": url,
-            "sha256": digest, "bytes": len(raw), "source": {"live": url},
-        })
+        add_plan_record(
+            plan,
+            {
+                "kind": "manifest",
+                "r2_key": manifest_key(digest),
+                "url": url,
+                "sha256": digest,
+                "bytes": len(raw),
+                "source": {"live": url},
+            },
+        )
         for item in items:
             digest = item["sha256"]
-            add_plan_record(plan, {
-                "kind": "object", "r2_key": object_key(digest), "url": object_url(digest),
-                "sha256": digest, "bytes": item["bytes"], "source": {"live": object_url(digest)},
-            })
+            add_plan_record(
+                plan,
+                {
+                    "kind": "object",
+                    "r2_key": object_key(digest),
+                    "url": object_url(digest),
+                    "sha256": digest,
+                    "bytes": item["bytes"],
+                    "source": {"live": object_url(digest)},
+                },
+            )
     summary = validate_summary(plan, lock)
     objects = sorted(
         (item for item in plan.values() if item["kind"] == "object"),
@@ -455,7 +611,10 @@ def verify_live(lock: dict, head_only: bool, workers: int) -> tuple[dict, list[d
     )
     errors = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
-        futures = {executor.submit(verify_live_object, item, head_only): item for item in objects}
+        futures = {
+            executor.submit(verify_live_object, item, head_only): item
+            for item in objects
+        }
         for future in concurrent.futures.as_completed(futures):
             try:
                 future.result()
@@ -473,24 +632,30 @@ def verify_live(lock: dict, head_only: bool, workers: int) -> tuple[dict, list[d
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--lock", type=Path,
+        "--lock",
+        type=Path,
         default=ROOT / "avian" / "bundles" / "publication-lock-v1.json",
     )
-    parser.add_argument("--live", action="store_true", help="verify the canonical public Worker")
     parser.add_argument(
-        "--head-only", action="store_true",
+        "--live", action="store_true", help="verify the canonical public Worker"
+    )
+    parser.add_argument(
+        "--head-only",
+        action="store_true",
         help="with --live, prove availability and headers without hashing object bodies",
     )
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--station-publication-root", type=Path)
     parser.add_argument("--discovery-publication-root", type=Path)
     parser.add_argument(
-        "--station-catalog", type=Path,
+        "--station-catalog",
+        type=Path,
         default=ROOT / "avian" / "bundles" / "catalog-v1.json",
     )
     parser.add_argument("--discovery-catalog", type=Path)
     parser.add_argument(
-        "--emit-plan", action="store_true",
+        "--emit-plan",
+        action="store_true",
         help="include every exact local source, public URL, and destination R2 key",
     )
     args = parser.parse_args()
@@ -504,13 +669,23 @@ def main() -> int:
             summary, plan = verify_live(lock, args.head_only, args.workers)
             mode = "live-head" if args.head_only else "live-content"
         else:
-            if args.station_publication_root is None or args.discovery_publication_root is None:
-                raise VerificationError("local verification requires both publication roots")
+            if (
+                args.station_publication_root is None
+                or args.discovery_publication_root is None
+            ):
+                raise VerificationError(
+                    "local verification requires both publication roots"
+                )
             if args.discovery_catalog is None:
-                raise VerificationError("local verification requires the public discovery catalog")
+                raise VerificationError(
+                    "local verification requires the public discovery catalog"
+                )
             summary, plan = verify_local(
-                lock, args.station_publication_root, args.discovery_publication_root,
-                args.station_catalog, args.discovery_catalog,
+                lock,
+                args.station_publication_root,
+                args.discovery_publication_root,
+                args.station_catalog,
+                args.discovery_catalog,
             )
             mode = "local"
         result = {"ok": True, "mode": mode, **summary}
@@ -519,7 +694,11 @@ def main() -> int:
         print(json.dumps(result, sort_keys=True, separators=(",", ":")))
         return 0
     except (VerificationError, OSError) as exc:
-        print(json.dumps({"ok": False, "error": str(exc)}, sort_keys=True, separators=(",", ":")))
+        print(
+            json.dumps(
+                {"ok": False, "error": str(exc)}, sort_keys=True, separators=(",", ":")
+            )
+        )
         return 1
 
 

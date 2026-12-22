@@ -50,51 +50,92 @@ class BundleCanonicalUploadTests(unittest.TestCase):
         )
         width, height = bundle_canonical.png_dimensions(self.canonical)
         manifest = {
-            "format": "avian-visitors-asset-pack", "format_version": 1,
-            "id": "canonical-test", "version": "1.0.0", "name": "Canonical test",
+            "format": "avian-visitors-asset-pack",
+            "format_version": 1,
+            "id": "canonical-test",
+            "version": "1.0.0",
+            "name": "Canonical test",
             "style": {"id": "woodblock", "name": "Woodblock"},
-            "coverage": {"type": "region", "label": "California", "region_codes": ["US-CA"]},
-            "species": [{"scientific_name": "Turdus migratorius", "poses": [{
-                "id": "perched", "file": self.item["file"],
-                "sha256": self.item["sha256"], "bytes": self.item["bytes"],
-            }]}],
+            "coverage": {
+                "type": "region",
+                "label": "California",
+                "region_codes": ["US-CA"],
+            },
+            "species": [
+                {
+                    "scientific_name": "Turdus migratorius",
+                    "poses": [
+                        {
+                            "id": "perched",
+                            "file": self.item["file"],
+                            "sha256": self.item["sha256"],
+                            "bytes": self.item["bytes"],
+                        }
+                    ],
+                }
+            ],
             "license": {"spdx": "CC-BY-4.0"},
             "attribution": {"creator": "Test"},
         }
         self.publish_raw = (
-            json.dumps(manifest, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+            json.dumps(
+                manifest, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+            )
             + "\n"
         ).encode()
         (self.review / "publish-manifest.json").write_bytes(self.publish_raw)
         (self.review / "source-images" / "0000.png").write_bytes(self.canonical)
         self.inventory_sha = bundle_inventory_commitment.inventory_sha256([self.item])
-        (self.review / "index.json").write_text(json.dumps({
-            "schema_version": 1,
-            "canonicalization": uploader.CANONICALIZATION,
-            "publish_manifest_sha256": hashlib.sha256(self.publish_raw).hexdigest(),
-            "object_inventory_sha256": self.inventory_sha,
-            "items": [{
-                "file": self.item["file"],
-                "source_image": "source-images/0000.png",
-                "source_sha256": self.item["sha256"],
-                "source_bytes": self.item["bytes"],
-                "width": width, "height": height,
-            }],
-        }))
+        (self.review / "index.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "canonicalization": uploader.CANONICALIZATION,
+                    "publish_manifest_sha256": hashlib.sha256(
+                        self.publish_raw
+                    ).hexdigest(),
+                    "object_inventory_sha256": self.inventory_sha,
+                    "items": [
+                        {
+                            "file": self.item["file"],
+                            "source_image": "source-images/0000.png",
+                            "source_sha256": self.item["sha256"],
+                            "source_bytes": self.item["bytes"],
+                            "width": width,
+                            "height": height,
+                        }
+                    ],
+                }
+            )
+        )
         self.moderation = self.root / "moderation.json"
-        self.moderation.write_text(json.dumps({
-            "ok": True, "metadata_checked": True, "checked": 2,
-            "flagged_count": 0, "object_inventory_sha256": self.inventory_sha,
-        }))
+        self.moderation.write_text(
+            json.dumps(
+                {
+                    "ok": True,
+                    "metadata_checked": True,
+                    "checked": 2,
+                    "flagged_count": 0,
+                    "object_inventory_sha256": self.inventory_sha,
+                }
+            )
+        )
 
     def tearDown(self):
         self.temp.cleanup()
 
-    @mock.patch("bundle_canonical_upload.bundle_http.urlopen", return_value=FakeResponse())
+    @mock.patch(
+        "bundle_canonical_upload.bundle_http.urlopen", return_value=FakeResponse()
+    )
     def test_uploads_manifest_then_exact_tiny_canonical_png(self, urlopen):
         result = uploader.upload_package(
-            self.review, self.moderation, self.submission, "secret", self.attempt,
-            "https://example.test", workers=1,
+            self.review,
+            self.moderation,
+            self.submission,
+            "secret",
+            self.attempt,
+            "https://example.test",
+            workers=1,
         )
         self.assertEqual(result["uploaded"], 2)
         self.assertEqual(urlopen.call_count, 2)
@@ -117,8 +158,13 @@ class BundleCanonicalUploadTests(unittest.TestCase):
         value["metadata_checked"] = False
         self.moderation.write_text(json.dumps(value))
         result = uploader.upload_package(
-            self.review, self.moderation, self.submission, "secret", self.attempt,
-            "https://example.test", workers=1,
+            self.review,
+            self.moderation,
+            self.submission,
+            "secret",
+            self.attempt,
+            "https://example.test",
+            workers=1,
         )
         self.assertTrue(result["skipped"])
         urlopen.assert_not_called()
@@ -127,8 +173,13 @@ class BundleCanonicalUploadTests(unittest.TestCase):
         (self.review / "source-images" / "0000.png").write_bytes(b"different")
         with self.assertRaisesRegex(RuntimeError, "missing or unsafe"):
             uploader.upload_package(
-                self.review, self.moderation, self.submission, "secret", self.attempt,
-                "https://example.test", workers=1,
+                self.review,
+                self.moderation,
+                self.submission,
+                "secret",
+                self.attempt,
+                "https://example.test",
+                workers=1,
             )
 
     def test_moderation_inventory_must_bind_uploaded_bytes(self):
@@ -144,7 +195,9 @@ class BundleCanonicalUploadTests(unittest.TestCase):
         kind = b"tEXt"
         payload = b"comment\x00unreviewed"
         chunk = (
-            struct.pack(">I", len(payload)) + kind + payload
+            struct.pack(">I", len(payload))
+            + kind
+            + payload
             + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
         )
         tainted = self.canonical[:marker] + chunk + self.canonical[marker:]

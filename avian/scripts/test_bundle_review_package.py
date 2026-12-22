@@ -31,21 +31,40 @@ class BundleReviewPackageTests(unittest.TestCase):
         image = Image.new("RGBA", (180, 120), (0, 0, 0, 0))
         for x in range(20, 160):
             for y in range(15, 105):
-                image.putpixel((x, y), ((x * 11 + y) % 256, (y * 7) % 256, (x * y) % 256, 255))
+                image.putpixel(
+                    (x, y), ((x * 11 + y) % 256, (y * 7) % 256, (x * y) % 256, 255)
+                )
         image.putpixel((0, 0), (255, 0, 255, 0))
         output = io.BytesIO()
         image.save(output, format="PNG")
         self.png = output.getvalue()
         sha = hashlib.sha256(self.png).hexdigest()
         self.manifest = {
-            "format": "avian-visitors-asset-pack", "format_version": 1,
-            "id": "review-test", "version": "1.0.0", "name": "Review test",
+            "format": "avian-visitors-asset-pack",
+            "format_version": 1,
+            "id": "review-test",
+            "version": "1.0.0",
+            "name": "Review test",
             "style": {"id": "woodblock", "name": "Japanese woodblock"},
-            "coverage": {"type": "region", "label": "California", "region_codes": ["US-CA"]},
-            "species": [{"scientific_name": "Turdus migratorius", "common_name": "American Robin", "poses": [{
-                "id": "perched", "file": "illustrations/turdus-migratorius.png",
-                "sha256": sha, "bytes": len(self.png),
-            }]}],
+            "coverage": {
+                "type": "region",
+                "label": "California",
+                "region_codes": ["US-CA"],
+            },
+            "species": [
+                {
+                    "scientific_name": "Turdus migratorius",
+                    "common_name": "American Robin",
+                    "poses": [
+                        {
+                            "id": "perched",
+                            "file": "illustrations/turdus-migratorius.png",
+                            "sha256": sha,
+                            "bytes": len(self.png),
+                        }
+                    ],
+                }
+            ],
             "license": {"spdx": "CC-BY-4.0"},
             "attribution": {"creator": "Test"},
         }
@@ -54,26 +73,48 @@ class BundleReviewPackageTests(unittest.TestCase):
             bundle.writestr("manifest.json", json.dumps(self.manifest))
             bundle.writestr("illustrations/turdus-migratorius.png", self.png)
         self.context = self.root / "context.json"
-        self.context.write_text(json.dumps({"metadata": {
-            "name": "Review test", "species_count": 1,
-            "style_name": "Japanese woodblock", "license_spdx": "CC-BY-4.0",
-            "region_label": "California", "region_codes": ["US-CA"],
-            "provenance": {"method": "manual", "model": None, "review": None},
-            "attribution": {"creator": "Test", "source_url": None},
-            "cover_species": "Turdus migratorius",
-        }}))
+        self.context.write_text(
+            json.dumps(
+                {
+                    "metadata": {
+                        "name": "Review test",
+                        "species_count": 1,
+                        "style_name": "Japanese woodblock",
+                        "license_spdx": "CC-BY-4.0",
+                        "region_label": "California",
+                        "region_codes": ["US-CA"],
+                        "provenance": {
+                            "method": "manual",
+                            "model": None,
+                            "review": None,
+                        },
+                        "attribution": {"creator": "Test", "source_url": None},
+                        "cover_species": "Turdus migratorius",
+                    }
+                }
+            )
+        )
 
     def tearDown(self):
         self.temp.cleanup()
 
     def run_sanitizer_cli(self, output: Path) -> dict:
         stdout = StringIO()
-        with mock.patch("sys.argv", [
-            "bundle_review_package.py",
-            "--archive", str(self.archive),
-            "--context", str(self.context),
-            "--output", str(output),
-        ]), redirect_stdout(stdout):
+        with (
+            mock.patch(
+                "sys.argv",
+                [
+                    "bundle_review_package.py",
+                    "--archive",
+                    str(self.archive),
+                    "--context",
+                    str(self.context),
+                    "--output",
+                    str(output),
+                ],
+            ),
+            redirect_stdout(stdout),
+        ):
             self.assertEqual(package.main(), 0)
         return json.loads(stdout.getvalue())
 
@@ -108,24 +149,38 @@ class BundleReviewPackageTests(unittest.TestCase):
         with Image.open(source_path) as image:
             self.assertEqual(image.mode, "RGBA")
             self.assertEqual(image.getpixel((0, 0)), (0, 0, 0, 0))
-        self.assertEqual(index["items"][0]["input_sha256"], hashlib.sha256(self.png).hexdigest())
-        self.assertEqual(index["items"][0]["source_sha256"], hashlib.sha256(canonical).hexdigest())
+        self.assertEqual(
+            index["items"][0]["input_sha256"], hashlib.sha256(self.png).hexdigest()
+        )
+        self.assertEqual(
+            index["items"][0]["source_sha256"], hashlib.sha256(canonical).hexdigest()
+        )
         self.assertEqual(index["items"][0]["source_bytes"], len(canonical))
-        self.assertEqual(result["publish_manifest_sha256"], index["publish_manifest_sha256"])
+        self.assertEqual(
+            result["publish_manifest_sha256"], index["publish_manifest_sha256"]
+        )
         self.assertEqual(
             index["object_inventory_sha256"],
-            bundle_inventory_commitment.inventory_sha256(result["publish_object_inventory"]),
+            bundle_inventory_commitment.inventory_sha256(
+                result["publish_object_inventory"]
+            ),
         )
-        self.assertNotIn("bundle.zip", {str(path.relative_to(output)) for path in output.rglob("*")})
+        self.assertNotIn(
+            "bundle.zip", {str(path.relative_to(output)) for path in output.rglob("*")}
+        )
 
         metadata, moderation_items = bundle_moderate.load_review_package(output)
-        ai_metadata, ai_items, reader, contact = bundle_ai_review.review_package_inventory(output)
+        ai_metadata, ai_items, reader, contact = (
+            bundle_ai_review.review_package_inventory(output)
+        )
         self.assertEqual(metadata["style"]["name"], "Japanese woodblock")
         self.assertEqual(ai_metadata, metadata)
         self.assertEqual(len(moderation_items), 1)
         self.assertEqual(moderation_items[0]["path"], source_path.resolve())
         self.assertEqual(len(ai_items), 1)
-        self.assertEqual(hashlib.sha256(reader(ai_items[0])).hexdigest(), ai_items[0]["sha256"])
+        self.assertEqual(
+            hashlib.sha256(reader(ai_items[0])).hexdigest(), ai_items[0]["sha256"]
+        )
         self.assertEqual(contact["sampled"], 1)
 
     def test_review_index_producer_accepts_three_mib_and_rejects_one_byte_over(self):
@@ -135,20 +190,37 @@ class BundleReviewPackageTests(unittest.TestCase):
 
             def padded_index(value, *args, **kwargs):
                 serialized = original_dumps(value, *args, **kwargs)
-                if isinstance(value, dict) and "items" in value and "contact_sheet" in value:
+                if (
+                    isinstance(value, dict)
+                    and "items" in value
+                    and "contact_sheet" in value
+                ):
                     # Valid whitespace probes the byte guard beyond the bounded metadata envelope.
-                    serialized += " " * (3 * 1024 * 1024 + extra - len(serialized.encode("utf-8")))
+                    serialized += " " * (
+                        3 * 1024 * 1024 + extra - len(serialized.encode("utf-8"))
+                    )
                 return serialized
 
-            with self.subTest(extra=extra), mock.patch.object(package.json, "dumps", new=padded_index):
+            with (
+                self.subTest(extra=extra),
+                mock.patch.object(package.json, "dumps", new=padded_index),
+            ):
                 if extra:
-                    with self.assertRaisesRegex(package.manager.BundleError, "review index exceeds"):
-                        package.create_review_package(self.archive, self.context, output)
+                    with self.assertRaisesRegex(
+                        package.manager.BundleError, "review index exceeds"
+                    ):
+                        package.create_review_package(
+                            self.archive, self.context, output
+                        )
                     self.assertFalse(output.exists())
                 else:
-                    result = package.create_review_package(self.archive, self.context, output)
+                    result = package.create_review_package(
+                        self.archive, self.context, output
+                    )
                     self.assertTrue(result["ok"])
-                    self.assertEqual((output / "index.json").stat().st_size, 3 * 1024 * 1024)
+                    self.assertEqual(
+                        (output / "index.json").stat().st_size, 3 * 1024 * 1024
+                    )
 
     def test_external_https_source_url_with_fragment_survives_unchanged(self):
         source_url = "https://artist.example/work#credit"
@@ -163,7 +235,9 @@ class BundleReviewPackageTests(unittest.TestCase):
         result = package.create_review_package(self.archive, self.context, output)
         self.assertTrue(result["ok"])
         index = json.loads((output / "index.json").read_text())
-        self.assertEqual(index["public_manifest"]["attribution"]["source_url"], source_url)
+        self.assertEqual(
+            index["public_manifest"]["attribution"]["source_url"], source_url
+        )
 
     def test_missing_cover_is_a_controlled_validation_failure(self):
         context = json.loads(self.context.read_text())
@@ -184,10 +258,12 @@ class BundleReviewPackageTests(unittest.TestCase):
         raw = io.BytesIO()
         image.save(raw, format="PNG")
         sparse = raw.getvalue()
-        self.manifest["species"][0]["poses"][0].update({
-            "sha256": hashlib.sha256(sparse).hexdigest(),
-            "bytes": len(sparse),
-        })
+        self.manifest["species"][0]["poses"][0].update(
+            {
+                "sha256": hashlib.sha256(sparse).hexdigest(),
+                "bytes": len(sparse),
+            }
+        )
         with zipfile.ZipFile(self.archive, "w", zipfile.ZIP_DEFLATED) as bundle:
             bundle.writestr("manifest.json", json.dumps(self.manifest))
             bundle.writestr("illustrations/turdus-migratorius.png", sparse)
@@ -214,16 +290,20 @@ class BundleReviewPackageTests(unittest.TestCase):
             bundle_canonical.canonical_png(self.png),
         )
 
-        self.manifest["species"].append({
-            "scientific_name": "Corvus brachyrhynchos",
-            "common_name": "American Crow",
-            "poses": [{
-                "id": "perched",
-                "file": "illustrations/corvus-brachyrhynchos.png",
-                "sha256": hashlib.sha256(alternate).hexdigest(),
-                "bytes": len(alternate),
-            }],
-        })
+        self.manifest["species"].append(
+            {
+                "scientific_name": "Corvus brachyrhynchos",
+                "common_name": "American Crow",
+                "poses": [
+                    {
+                        "id": "perched",
+                        "file": "illustrations/corvus-brachyrhynchos.png",
+                        "sha256": hashlib.sha256(alternate).hexdigest(),
+                        "bytes": len(alternate),
+                    }
+                ],
+            }
+        )
         with zipfile.ZipFile(self.archive, "w", zipfile.ZIP_DEFLATED) as bundle:
             bundle.writestr("manifest.json", json.dumps(self.manifest))
             bundle.writestr("illustrations/turdus-migratorius.png", self.png)
@@ -241,41 +321,74 @@ class BundleReviewPackageTests(unittest.TestCase):
         )
         report = bundle_validation_report.build_report(None, result)
         self.assertFalse(report["ok"])
-        self.assertEqual(report["findings"], [
-            "cover and example species produce identical rendered artwork",
-        ])
+        self.assertEqual(
+            report["findings"],
+            [
+                "cover and example species produce identical rendered artwork",
+            ],
+        )
         self.assertFalse(output.exists())
 
-    @mock.patch.object(bundle_moderate, "request_text_moderation", return_value={
-        "flagged": False, "categories": [],
-    })
-    @mock.patch.object(bundle_moderate, "request_moderation", return_value={
-        "flagged": False, "categories": [],
-    })
-    def test_moderation_receives_exact_public_png_bytes(self, request_image, _request_text):
+    @mock.patch.object(
+        bundle_moderate,
+        "request_text_moderation",
+        return_value={
+            "flagged": False,
+            "categories": [],
+        },
+    )
+    @mock.patch.object(
+        bundle_moderate,
+        "request_moderation",
+        return_value={
+            "flagged": False,
+            "categories": [],
+        },
+    )
+    def test_moderation_receives_exact_public_png_bytes(
+        self, request_image, _request_text
+    ):
         output = self.root / "review"
         package.create_review_package(self.archive, self.context, output)
         result = bundle_moderate.moderate_review_package(output, "secret", workers=1)
         self.assertTrue(result["ok"])
         canonical = (output / "source-images/0000.png").read_bytes()
-        self.assertEqual(request_image.call_args.args, (canonical, "secret", "image/png"))
+        self.assertEqual(
+            request_image.call_args.args, (canonical, "secret", "image/png")
+        )
         self.assertEqual(
             result["object_inventory_sha256"],
-            bundle_inventory_commitment.inventory_sha256([{
-                "file": "illustrations/turdus-migratorius.png",
-                "sha256": hashlib.sha256(canonical).hexdigest(),
-                "bytes": len(canonical),
-            }]),
+            bundle_inventory_commitment.inventory_sha256(
+                [
+                    {
+                        "file": "illustrations/turdus-migratorius.png",
+                        "sha256": hashlib.sha256(canonical).hexdigest(),
+                        "bytes": len(canonical),
+                    }
+                ]
+            ),
         )
 
-    @mock.patch.object(bundle_moderate, "request_text_moderation", return_value={
-        "flagged": False, "categories": [],
-    })
-    @mock.patch.object(bundle_moderate, "request_moderation", return_value={
-        "flagged": False, "categories": [],
-    })
+    @mock.patch.object(
+        bundle_moderate,
+        "request_text_moderation",
+        return_value={
+            "flagged": False,
+            "categories": [],
+        },
+    )
+    @mock.patch.object(
+        bundle_moderate,
+        "request_moderation",
+        return_value={
+            "flagged": False,
+            "categories": [],
+        },
+    )
     def test_swapped_safe_moderation_copy_cannot_bind_real_publish_inventory(
-        self, _request_image, _request_text,
+        self,
+        _request_image,
+        _request_text,
     ):
         output = self.root / "review"
         validation = package.create_review_package(self.archive, self.context, output)
@@ -295,7 +408,9 @@ class BundleReviewPackageTests(unittest.TestCase):
         index["items"][0]["source_bytes"] = len(alternate)
         index_path.write_text(json.dumps(index, separators=(",", ":")))
 
-        moderation = bundle_moderate.moderate_review_package(output, "secret", workers=1)
+        moderation = bundle_moderate.moderate_review_package(
+            output, "secret", workers=1
+        )
         self.assertTrue(moderation["ok"])
         self.assertNotEqual(
             moderation["object_inventory_sha256"], index["object_inventory_sha256"]

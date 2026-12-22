@@ -11,14 +11,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
-
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = ROOT / "ops" / "cloudflare" / "bundle-review-access.json"
@@ -128,7 +127,10 @@ def load_config(path: Path) -> dict[str, Any]:
         if application[key] != expected:
             raise ProvisionError(f"application.{key} must be {expected!r}")
     destinations = application["destinations"]
-    if not isinstance(destinations, list) or tuple(destinations) != EXPECTED_DESTINATIONS:
+    if (
+        not isinstance(destinations, list)
+        or tuple(destinations) != EXPECTED_DESTINATIONS
+    ):
         raise ProvisionError("application destinations must be the fixed review routes")
     for destination in destinations:
         _parse_scope(destination)
@@ -179,15 +181,16 @@ def desired_identity_provider(config: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def desired_application(config: dict[str, Any], identity_provider_id: str) -> dict[str, Any]:
+def desired_application(
+    config: dict[str, Any], identity_provider_id: str
+) -> dict[str, Any]:
     application = config["application"]
     return {
         "name": application["name"],
         "type": "self_hosted",
         "domain": application["domain"],
         "destinations": [
-            {"type": "public", "uri": uri}
-            for uri in application["destinations"]
+            {"type": "public", "uri": uri} for uri in application["destinations"]
         ],
         "session_duration": "24h",
         "app_launcher_visible": False,
@@ -313,7 +316,9 @@ class CloudflareClient:
         except HTTPError as error:
             raw = error.read(64 * 1024)
             detail = _cloudflare_error_detail(raw, (self._token,))
-            raise ProvisionError(f"Cloudflare API HTTP {error.code}: {detail}") from None
+            raise ProvisionError(
+                f"Cloudflare API HTTP {error.code}: {detail}"
+            ) from None
         except (URLError, TimeoutError, OSError) as error:
             raise ProvisionError(
                 "Cloudflare API transport failed: "
@@ -333,9 +338,7 @@ class CloudflareClient:
     def list_all(self, path: str) -> list[dict[str, Any]]:
         output: list[dict[str, Any]] = []
         for page in range(1, MAX_PAGES + 1):
-            result = self.request(
-                "GET", path, query={"page": page, "per_page": 100}
-            )
+            result = self.request("GET", path, query={"page": page, "per_page": 100})
             if not isinstance(result, list) or any(
                 not isinstance(item, dict) for item in result
             ):
@@ -403,21 +406,17 @@ def _scope_base(value: str) -> tuple[str, str]:
 def _paths_intersect(left: str, right: str) -> bool:
     if left == "/" or right == "/":
         return True
-    return (
-        left == right
-        or left.startswith(right + "/")
-        or right.startswith(left + "/")
-    )
+    return left == right or left.startswith(right + "/") or right.startswith(left + "/")
 
 
-def applications_overlap(
-    left: dict[str, Any], right: dict[str, Any]
-) -> bool:
+def applications_overlap(left: dict[str, Any], right: dict[str, Any]) -> bool:
     for left_scope in _public_destinations(left):
         try:
             left_host, left_path = _scope_base(left_scope)
         except ProvisionError:
-            raise ProvisionError("existing Access application has an unsafe destination")
+            raise ProvisionError(
+                "existing Access application has an unsafe destination"
+            )
         for right_scope in _public_destinations(right):
             right_host, right_path = _scope_base(right_scope)
             if left_host == right_host and _paths_intersect(left_path, right_path):
@@ -508,9 +507,7 @@ def _exclusive_policy(
         actions.append("policy:unchanged")
         return
     policy_id = _resource_id(named[0], "policy")
-    updated = client.request(
-        "PUT", f"{base}/{_resource_path(policy_id)}", desired
-    )
+    updated = client.request("PUT", f"{base}/{_resource_path(policy_id)}", desired)
     if not isinstance(updated, dict):
         raise ProvisionError("Cloudflare returned an invalid Access policy")
     actions.append("policy:updated")
@@ -526,7 +523,9 @@ def reconcile(
     actions.append("access-organization:verified")
     applications = client.list_all("/access/apps")
     name = config["application"]["name"]
-    named = [application for application in applications if application.get("name") == name]
+    named = [
+        application for application in applications if application.get("name") == name
+    ]
     if len(named) > 1:
         raise ProvisionError("multiple Access applications use the configured name")
     overlap_shape = desired_application(config, "<pending-identity-provider>")
@@ -548,8 +547,7 @@ def reconcile(
         existing_policies = client.list_all(policy_base)
         policy_name = config["policy"]["name"]
         named_policies = [
-            policy for policy in existing_policies
-            if policy.get("name") == policy_name
+            policy for policy in existing_policies if policy.get("name") == policy_name
         ]
         if len(named_policies) > 1 or len(existing_policies) != len(named_policies):
             raise ProvisionError(
@@ -581,7 +579,9 @@ def reconcile(
                 desired_app,
             )
             if not isinstance(updated, dict):
-                raise ProvisionError("Cloudflare returned an invalid Access application")
+                raise ProvisionError(
+                    "Cloudflare returned an invalid Access application"
+                )
             actions.append("application:updated")
     else:
         created = client.request("POST", "/access/apps", desired_app)
@@ -591,10 +591,10 @@ def reconcile(
         actions.append("application:created-deny-by-default")
         _exclusive_policy(client, config, application_id, actions)
 
-    verified = client.request(
-        "GET", f"/access/apps/{_resource_path(application_id)}"
-    )
-    if not isinstance(verified, dict) or not _application_matches(verified, desired_app):
+    verified = client.request("GET", f"/access/apps/{_resource_path(application_id)}")
+    if not isinstance(verified, dict) or not _application_matches(
+        verified, desired_app
+    ):
         raise ProvisionError("post-apply Access application verification failed")
     policies = client.list_all(
         f"/access/apps/{_resource_path(application_id)}/policies"
@@ -661,7 +661,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None, environment: dict[str, str] | None = None) -> int:
+def main(
+    argv: list[str] | None = None, environment: dict[str, str] | None = None
+) -> int:
     args = build_parser().parse_args(argv)
     known_secrets: tuple[str, ...] = ()
     try:

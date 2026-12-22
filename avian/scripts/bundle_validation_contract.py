@@ -5,6 +5,7 @@ This code is intentionally separate from the station bundle manager. Hosted
 review accepts both the strict producer format and the legacy consumer format,
 while the station manager normalizes only verified published manifests.
 """
+
 from __future__ import annotations
 
 import re
@@ -12,7 +13,6 @@ import struct
 import urllib.parse
 import zlib
 from pathlib import Path
-
 
 PACK_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,79}$")
 VERSION = re.compile(
@@ -47,10 +47,24 @@ def only_keys(value: dict, allowed: set[str], label: str) -> None:
 
 
 def validate_artwork_metadata(data: dict, producer_contract: bool = False) -> None:
-    only_keys(data, {
-        "format", "format_version", "id", "version", "name", "description",
-        "style", "coverage", "species", "license", "attribution", "provenance",
-    }, "manifest")
+    only_keys(
+        data,
+        {
+            "format",
+            "format_version",
+            "id",
+            "version",
+            "name",
+            "description",
+            "style",
+            "coverage",
+            "species",
+            "license",
+            "attribution",
+            "provenance",
+        },
+        "manifest",
+    )
     if "description" in data and (
         not isinstance(data["description"], str) or len(data["description"]) > 260
     ):
@@ -61,7 +75,9 @@ def validate_artwork_metadata(data: dict, producer_contract: bool = False) -> No
     only_keys(style, {"id", "name"}, "style")
     style_id = style.get("id")
     if producer_contract:
-        style_id_invalid = not isinstance(style_id, str) or not PACK_ID.fullmatch(style_id)
+        style_id_invalid = not isinstance(style_id, str) or not PACK_ID.fullmatch(
+            style_id
+        )
     else:
         style_id_invalid = not PACK_ID.fullmatch(str(style_id))
     if style_id_invalid or not str(style.get("name", "")).strip():
@@ -76,10 +92,16 @@ def validate_artwork_metadata(data: dict, producer_contract: bool = False) -> No
     if producer_contract and "region_codes" not in coverage:
         raise BundleError("manifest region codes are required")
     codes = coverage.get("region_codes", [])
-    if not isinstance(codes, list) or len(codes) > 32 or any(
-        not isinstance(code, str) or not re.fullmatch(r"[A-Z]{2}(?:-[A-Z0-9]{1,8}){0,3}", code)
-        for code in codes
-    ) or len(set(codes)) != len(codes):
+    if (
+        not isinstance(codes, list)
+        or len(codes) > 32
+        or any(
+            not isinstance(code, str)
+            or not re.fullmatch(r"[A-Z]{2}(?:-[A-Z0-9]{1,8}){0,3}", code)
+            for code in codes
+        )
+        or len(set(codes)) != len(codes)
+    ):
         raise BundleError("manifest region codes are invalid")
     if producer_contract and (
         (coverage_type == "region" and not codes)
@@ -94,11 +116,15 @@ def validate_artwork_metadata(data: dict, producer_contract: bool = False) -> No
     only_keys(attribution, {"creator", "source_url"}, "attribution")
     if not re.fullmatch(r"[A-Za-z0-9.+-]{2,80}", str(license_data.get("spdx", ""))):
         raise BundleError("manifest license identifier is invalid")
-    if producer_contract and "file" in license_data and (
-        license_data["file"] is not None
+    if (
+        producer_contract
+        and "file" in license_data
         and (
-            not isinstance(license_data["file"], str)
-            or not LICENSE_FILE.fullmatch(license_data["file"])
+            license_data["file"] is not None
+            and (
+                not isinstance(license_data["file"], str)
+                or not LICENSE_FILE.fullmatch(license_data["file"])
+            )
         )
     ):
         raise BundleError("manifest license file is invalid")
@@ -110,19 +136,29 @@ def validate_artwork_metadata(data: dict, producer_contract: bool = False) -> No
         if producer_contract and "\\" in source_url:
             raise BundleError("attribution source URL must be HTTPS")
         parsed = urllib.parse.urlparse(source_url)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+        ):
             raise BundleError("attribution source URL must be HTTPS")
     provenance = data.get("provenance")
     if provenance is not None:
         if not isinstance(provenance, dict):
             raise BundleError("manifest provenance is invalid")
         only_keys(provenance, {"method", "model", "review"}, "provenance")
-        if provenance.get("method") == "generated" and not str(provenance.get("model", "")).strip():
+        if (
+            provenance.get("method") == "generated"
+            and not str(provenance.get("model", "")).strip()
+        ):
             raise BundleError("generated artwork must name its model")
 
 
 def validate_manifest(
-    data: dict, catalog_pack: dict, producer_contract: bool = False,
+    data: dict,
+    catalog_pack: dict,
+    producer_contract: bool = False,
 ) -> tuple[str, str, list[dict], int]:
     format_version = data.get("format_version")
     if (
@@ -153,9 +189,22 @@ def validate_manifest(
     seen_names, seen_files, seen_objects = set(), set(), set()
     total_bytes = 0
     for bird in species:
-        if not isinstance(bird, dict) or not SCI_NAME.fullmatch(str(bird.get("scientific_name", ""))):
+        if not isinstance(bird, dict) or not SCI_NAME.fullmatch(
+            str(bird.get("scientific_name", ""))
+        ):
             raise BundleError("manifest contains an invalid scientific name")
-        only_keys(bird, {"scientific_name", "common_name", "poses", "license", "attribution", "provenance"}, "species")
+        only_keys(
+            bird,
+            {
+                "scientific_name",
+                "common_name",
+                "poses",
+                "license",
+                "attribution",
+                "provenance",
+            },
+            "species",
+        )
         if "common_name" in bird:
             common_name = bird["common_name"]
             if (
@@ -180,14 +229,31 @@ def validate_manifest(
             raise BundleError(f"{scientific} must contain one or two poses")
         seen_pose = set()
         for pose in poses:
-            if not isinstance(pose, dict) or pose.get("id") not in {"perched", "flight"}:
+            if not isinstance(pose, dict) or pose.get("id") not in {
+                "perched",
+                "flight",
+            }:
                 raise BundleError(f"{scientific} has an unsupported pose")
-            only_keys(pose, {"id", "file", "sha256", "bytes", "license", "attribution", "provenance"}, "pose")
+            only_keys(
+                pose,
+                {
+                    "id",
+                    "file",
+                    "sha256",
+                    "bytes",
+                    "license",
+                    "attribution",
+                    "provenance",
+                },
+                "pose",
+            )
             pose_id = pose["id"]
             if pose_id in seen_pose:
                 raise BundleError(f"{scientific} repeats a pose")
             seen_pose.add(pose_id)
-            expected_file = f"illustrations/{slug}{'-2' if pose_id == 'flight' else ''}.png"
+            expected_file = (
+                f"illustrations/{slug}{'-2' if pose_id == 'flight' else ''}.png"
+            )
             if pose.get("file") != expected_file or expected_file in seen_files:
                 raise BundleError(f"{scientific} has an invalid or duplicate path")
             seen_files.add(expected_file)
@@ -204,7 +270,13 @@ def validate_manifest(
             total_bytes += size
             if total_bytes > MAX_TOTAL_BYTES:
                 raise BundleError("bundle is larger than the installed-size limit")
-            item = {"sha256": sha, "bytes": size, "file": expected_file, "slug": slug, "pose": pose_id}
+            item = {
+                "sha256": sha,
+                "bytes": size,
+                "file": expected_file,
+                "slug": slug,
+                "pose": pose_id,
+            }
             objects.append(item)
             seen_objects.add(sha)
     if len(objects) > MAX_OBJECTS:
@@ -218,6 +290,7 @@ def validate_png(path: Path, expected_bytes: int) -> None:
     validate_png_chunks(path)
     try:
         from PIL import Image
+
         Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
         with Image.open(path) as image:
             if image.format != "PNG":
@@ -225,7 +298,12 @@ def validate_png(path: Path, expected_bytes: int) -> None:
             if getattr(image, "n_frames", 1) != 1:
                 raise BundleError("bird PNG must contain exactly one static frame")
             width, height = image.size
-            if width < 1 or height < 1 or width > MAX_IMAGE_SIDE or height > MAX_IMAGE_SIDE:
+            if (
+                width < 1
+                or height < 1
+                or width > MAX_IMAGE_SIDE
+                or height > MAX_IMAGE_SIDE
+            ):
                 raise BundleError("PNG dimensions exceed the bundle limit")
             if width * height > MAX_IMAGE_PIXELS:
                 raise BundleError("PNG decoded pixel count exceeds the bundle limit")
@@ -233,7 +311,11 @@ def validate_png(path: Path, expected_bytes: int) -> None:
                 raise BundleError("bird PNG must support transparency")
             image.verify()
         with Image.open(path) as image:
-            alpha = image.getchannel("A") if image.mode in {"RGBA", "LA"} else image.convert("RGBA").getchannel("A")
+            alpha = (
+                image.getchannel("A")
+                if image.mode in {"RGBA", "LA"}
+                else image.convert("RGBA").getchannel("A")
+            )
             alpha_min, alpha_max = alpha.getextrema()
             if alpha_min != 0 or alpha_max <= 127:
                 raise BundleError(
@@ -263,13 +345,13 @@ def validate_png_chunks(path: Path) -> None:
     while offset < len(raw):
         if len(raw) - offset < 12:
             raise BundleError("PNG has trailing or truncated data")
-        length = struct.unpack(">I", raw[offset:offset + 4])[0]
+        length = struct.unpack(">I", raw[offset : offset + 4])[0]
         chunk_end = offset + 12 + length
         if chunk_end > len(raw):
             raise BundleError("PNG has a truncated chunk")
-        chunk_type = raw[offset + 4:offset + 8]
-        chunk_data = raw[offset + 8:offset + 8 + length]
-        claimed_crc = struct.unpack(">I", raw[offset + 8 + length:chunk_end])[0]
+        chunk_type = raw[offset + 4 : offset + 8]
+        chunk_data = raw[offset + 8 : offset + 8 + length]
+        claimed_crc = struct.unpack(">I", raw[offset + 8 + length : chunk_end])[0]
         if chunk_type not in allowed:
             raise BundleError("PNG contains unsupported metadata or ancillary chunks")
         if zlib.crc32(chunk_type + chunk_data) & 0xFFFFFFFF != claimed_crc:

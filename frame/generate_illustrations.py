@@ -27,6 +27,7 @@ history) or let it prompt:
 --country supports non-US postcodes; --sample controls how many top species are checked.
 GEMINI_IMAGE_MODEL overrides the image model used by pregen.py.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -40,19 +41,25 @@ SCRIPTS = os.path.join(HERE, "..", "avian", "scripts")
 ILLUSTRATIONS = os.path.join(HERE, "..", "avian", "assets", "illustrations")
 
 sys.path.insert(0, HERE)
-import birdweather  # noqa: E402  (local module, after sys.path is set)
+import birdweather
 
 
 def _generate(missing, key):
     """Run pregen -> cutout (rembg) -> build_masks for the missing species.
     Returns 0 on success."""
-    lines = "".join(f'{s["sci"]}|{s["com"]}\n' for s in missing)
-    print(f"\nGenerating {len(missing)} birds x 2 poses with Gemini (a few minutes; "
-          f"~6s between calls to stay under the rate limit)...")
+    lines = "".join(f"{s['sci']}|{s['com']}\n" for s in missing)
+    print(
+        f"\nGenerating {len(missing)} birds x 2 poses with Gemini (a few minutes; "
+        f"~6s between calls to stay under the rate limit)..."
+    )
     # Key via env, not argv, so it doesn't surface in `ps` during the long run.
     env = dict(os.environ, GEMINI_API_KEY=key)
-    r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "pregen.py"), "--stdin"],
-                       input=lines, text=True, env=env)
+    r = subprocess.run(
+        [sys.executable, os.path.join(SCRIPTS, "pregen.py"), "--stdin"],
+        input=lines,
+        text=True,
+        env=env,
+    )
     if r.returncode not in (0, 1):  # 1 = some species failed; still cut what landed
         print("generation failed; leaving the bundle unchanged", file=sys.stderr)
         return r.returncode
@@ -60,8 +67,11 @@ def _generate(missing, key):
     made = []
     for s in missing:
         base = birdweather.slugify(s["sci"])
-        made += [g for g in (base, base + "-2")
-                 if os.path.isfile(os.path.join(ILLUSTRATIONS, g + ".png"))]
+        made += [
+            g
+            for g in (base, base + "-2")
+            if os.path.isfile(os.path.join(ILLUSTRATIONS, g + ".png"))
+        ]
     if not made:
         print("no illustrations were produced; nothing to cut", file=sys.stderr)
         return 1
@@ -76,23 +86,33 @@ def _generate(missing, key):
     b = subprocess.run([sys.executable, os.path.join(SCRIPTS, "build_masks.py")])
     if b.returncode != 0:
         return b.returncode
-    print(f"\nDone - {len(made)} new illustrations are cut and drawable. Commit them "
-          "or package and install them as a bundle; do not overwrite a running "
-          "station's live PNG directory directly.")
+    print(
+        f"\nDone - {len(made)} new illustrations are cut and drawable. Commit them "
+        "or package and install them as a bundle; do not overwrite a running "
+        "station's live PNG directory directly."
+    )
     return 0
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     source = ap.add_mutually_exclusive_group(required=True)
     source.add_argument("--zip")
     source.add_argument("--station-id", help="Public numeric BirdWeather station ID.")
     ap.add_argument("--country", default="us")
-    ap.add_argument("--gemini-key", default=os.environ.get("GEMINI_API_KEY", ""),
-                    help="Paid Google Gemini API key (or GEMINI_API_KEY env).")
-    ap.add_argument("--sample", type=int, default=15,
-                    help="How many of the source's top birds to weigh (default 15).")
+    ap.add_argument(
+        "--gemini-key",
+        default=os.environ.get("GEMINI_API_KEY", ""),
+        help="Paid Google Gemini API key (or GEMINI_API_KEY env).",
+    )
+    ap.add_argument(
+        "--sample",
+        type=int,
+        default=15,
+        help="How many of the source's top birds to weigh (default 15).",
+    )
     a = ap.parse_args()
 
     if a.station_id:
@@ -116,20 +136,31 @@ def main():
         if total == 0:
             print(f"Couldn't find recent birds for {source_name}.")
         else:
-            print(f"All {total} of the top birds for {source_name} are already bundled - "
-                  f"nothing to generate.")
+            print(
+                f"All {total} of the top birds for {source_name} are already bundled - "
+                f"nothing to generate."
+            )
         return 0
 
-    names = ", ".join(s["com"] for s in missing[:6]) + (" ..." if len(missing) > 6 else "")
-    print(f"{len(missing)} of the top {total} birds for {source_name} aren't bundled:\n  {names}")
+    names = ", ".join(s["com"] for s in missing[:6]) + (
+        " ..." if len(missing) > 6 else ""
+    )
+    print(
+        f"{len(missing)} of the top {total} birds for {source_name} aren't bundled:\n  {names}"
+    )
 
     key = a.gemini_key
     if not key:
         if not sys.stdin.isatty():
-            print("\nPass --gemini-key <KEY> (a paid Google Gemini key, https://ai.google.dev) "
-                  "to generate them.", file=sys.stderr)
+            print(
+                "\nPass --gemini-key <KEY> (a paid Google Gemini key, https://ai.google.dev) "
+                "to generate them.",
+                file=sys.stderr,
+            )
             return 1
-        key = getpass.getpass("\nPaste your Gemini API key (paid; https://ai.google.dev): ").strip()
+        key = getpass.getpass(
+            "\nPaste your Gemini API key (paid; https://ai.google.dev): "
+        ).strip()
         if not key:
             print("No key entered.", file=sys.stderr)
             return 1

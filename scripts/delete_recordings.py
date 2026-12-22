@@ -5,12 +5,12 @@ import contextlib
 import ctypes
 import json
 import os
-from pathlib import Path
 import re
 import sqlite3
 import stat
 import sys
 import uuid
+from pathlib import Path
 
 MAX_MANIFEST_BYTES = 64 * 1024 * 1024
 
@@ -33,7 +33,13 @@ def relative_path(row):
         raise DeleteError("Invalid recording date")
     if not isinstance(common, str):
         raise DeleteError("Invalid recording name")
-    return "/".join((date, component(common.replace(" ", "_").replace("'", "")), component(filename)))
+    return "/".join(
+        (
+            date,
+            component(common.replace(" ", "_").replace("'", "")),
+            component(filename),
+        )
+    )
 
 
 @contextlib.contextmanager
@@ -41,7 +47,9 @@ def parent_fd(root_fd, relative):
     fd = os.dup(root_fd)
     try:
         for part in relative.split("/")[:-1]:
-            child = os.open(component(part), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            child = os.open(
+                component(part), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd
+            )
             os.close(fd)
             fd = child
         yield fd
@@ -86,12 +94,17 @@ def selected_rows(db, request):
             raise DeleteError("Invalid recording selection")
         for part in parts:
             component(part)
-        rows = db.execute("SELECT rowid AS id, * FROM detections WHERE Date = ? AND File_Name = ?", (parts[0], parts[2])).fetchall()
+        rows = db.execute(
+            "SELECT rowid AS id, * FROM detections WHERE Date = ? AND File_Name = ?",
+            (parts[0], parts[2]),
+        ).fetchall()
         rows = [row for row in rows if relative_path(row) == value]
         if len(rows) != 1:
             raise DeleteError("Recording is missing or ambiguous; reload the page")
     else:
-        rows = db.execute("SELECT rowid AS id, * FROM detections WHERE Sci_Name = ?", (value,)).fetchall()
+        rows = db.execute(
+            "SELECT rowid AS id, * FROM detections WHERE Sci_Name = ?", (value,)
+        ).fetchall()
         if not rows:
             raise DeleteError("No detections found; reload the page")
     return rows
@@ -109,13 +122,28 @@ def stage_open(root_fd, name):
 def move_no_replace(source_fd, source, target_fd, target):
     if sys.platform == "linux":
         rename = ctypes.CDLL(None, use_errno=True).renameat2
-        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        rename.argtypes = [
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_uint,
+        ]
         rename.restype = ctypes.c_int
-        if rename(source_fd, os.fsencode(source), target_fd, os.fsencode(target), 1) != 0:
+        if (
+            rename(source_fd, os.fsencode(source), target_fd, os.fsencode(target), 1)
+            != 0
+        ):
             code = ctypes.get_errno()
             raise OSError(code, os.strerror(code))
     else:
-        os.link(source, target, src_dir_fd=source_fd, dst_dir_fd=target_fd, follow_symlinks=False)
+        os.link(
+            source,
+            target,
+            src_dir_fd=source_fd,
+            dst_dir_fd=target_fd,
+            follow_symlinks=False,
+        )
         os.fsync(target_fd)
         os.unlink(source, dir_fd=source_fd)
 
@@ -166,7 +194,9 @@ def recover_stages(db, root_fd):
                 db.execute("DELETE FROM recording_deletions WHERE id = ?", (name,))
                 continue
             try:
-                manifest_fd = os.open("paths.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+                manifest_fd = os.open(
+                    "paths.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd
+                )
             except FileNotFoundError:
                 if os.listdir(fd):
                     raise DeleteError("Incomplete recording recovery map")
@@ -174,23 +204,35 @@ def recover_stages(db, root_fd):
             else:
                 with os.fdopen(manifest_fd) as manifest:
                     info = os.fstat(manifest.fileno())
-                    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_MANIFEST_BYTES:
+                    if (
+                        not stat.S_ISREG(info.st_mode)
+                        or info.st_nlink != 1
+                        or info.st_size > MAX_MANIFEST_BYTES
+                    ):
                         raise DeleteError("Invalid recording recovery map")
                     try:
                         paths = json.load(manifest)
                     except (ValueError, UnicodeError) as error:
                         raise DeleteError("Invalid recording recovery map") from error
-                if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths) or len(paths) != len(set(paths)):
+                if (
+                    not isinstance(paths, list)
+                    or not all(isinstance(path, str) for path in paths)
+                    or len(paths) != len(set(paths))
+                ):
                     raise DeleteError("Invalid recording recovery map")
                 for relative in paths:
                     parts = relative.split("/")
                     if parts[0] == "shifted":
                         parts = parts[1:]
-                    if len(parts) != 3 or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", parts[0]):
+                    if len(parts) != 3 or not re.fullmatch(
+                        r"\d{4}-\d{2}-\d{2}", parts[0]
+                    ):
                         raise DeleteError("Invalid recording recovery path")
                     for part in parts:
                         component(part)
-            committed = db.execute("SELECT 1 FROM recording_deletions WHERE id = ?", (name,)).fetchone()
+            committed = db.execute(
+                "SELECT 1 FROM recording_deletions WHERE id = ?", (name,)
+            ).fetchone()
             finish_stage(root_fd, name, fd, paths, restore=not committed)
             db.execute("DELETE FROM recording_deletions WHERE id = ?", (name,))
         finally:
@@ -199,7 +241,9 @@ def recover_stages(db, root_fd):
 
 def delete_recordings(database, recordings, request):
     root = Path(recordings).resolve(strict=True)
-    db = sqlite3.connect(Path(database).resolve(strict=True).as_uri() + "?mode=rw", uri=True, timeout=5)
+    db = sqlite3.connect(
+        Path(database).resolve(strict=True).as_uri() + "?mode=rw", uri=True, timeout=5
+    )
     try:
         root_fd = open_root(root)
     except OSError:
@@ -211,7 +255,9 @@ def delete_recordings(database, recordings, request):
     committed = False
     try:
         db.execute("BEGIN IMMEDIATE")
-        db.execute("CREATE TABLE IF NOT EXISTS recording_deletions (id TEXT PRIMARY KEY)")
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS recording_deletions (id TEXT PRIMARY KEY)"
+        )
         recover_stages(db, root_fd)
         db.commit()
         db.execute("BEGIN IMMEDIATE")
@@ -220,7 +266,10 @@ def delete_recordings(database, recordings, request):
         paths = {relative_path(row) for row in rows}
         # A shared filename must not remove another species' recording.
         dates = [row["Date"] for row in rows]
-        others = db.execute("SELECT rowid AS id, * FROM detections WHERE Date BETWEEN ? AND ?", (min(dates), max(dates)))
+        others = db.execute(
+            "SELECT rowid AS id, * FROM detections WHERE Date BETWEEN ? AND ?",
+            (min(dates), max(dates)),
+        )
         for other in others:
             if other["id"] in selected:
                 continue
@@ -246,37 +295,61 @@ def delete_recordings(database, recordings, request):
             os.mkdir(quarantine, 0o700, dir_fd=root_fd)
             staging_fd = stage_open(root_fd, quarantine)
             # The marker commits with the deletion, so recovery can restore or purge.
-            manifest_fd = os.open("paths.tmp", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=staging_fd)
+            manifest_fd = os.open(
+                "paths.tmp",
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                0o600,
+                dir_fd=staging_fd,
+            )
             with os.fdopen(manifest_fd, "w") as manifest:
                 manifest.write(manifest_json)
                 manifest.flush()
                 os.fsync(manifest.fileno())
-            os.rename("paths.tmp", "paths.json", src_dir_fd=staging_fd, dst_dir_fd=staging_fd)
+            os.rename(
+                "paths.tmp", "paths.json", src_dir_fd=staging_fd, dst_dir_fd=staging_fd
+            )
             os.fsync(staging_fd)
             os.fsync(root_fd)
             for index, (relative, identity) in enumerate(files.items()):
                 with parent_fd(root_fd, relative) as fd:
-                    info = os.stat(relative.split("/")[-1], dir_fd=fd, follow_symlinks=False)
+                    info = os.stat(
+                        relative.split("/")[-1], dir_fd=fd, follow_symlinks=False
+                    )
                     if (info.st_dev, info.st_ino) != identity:
                         raise DeleteError("Recording changed; reload the page")
-                    os.rename(relative.split("/")[-1], str(index), src_dir_fd=fd, dst_dir_fd=staging_fd)
-                    moved = os.stat(str(index), dir_fd=staging_fd, follow_symlinks=False)
+                    os.rename(
+                        relative.split("/")[-1],
+                        str(index),
+                        src_dir_fd=fd,
+                        dst_dir_fd=staging_fd,
+                    )
+                    moved = os.stat(
+                        str(index), dir_fd=staging_fd, follow_symlinks=False
+                    )
                     if (moved.st_dev, moved.st_ino) != identity:
                         raise DeleteError("Recording changed during deletion")
                     os.fsync(fd)
             os.fsync(staging_fd)
             db.execute("INSERT INTO recording_deletions VALUES (?)", (quarantine,))
-        db.executemany("DELETE FROM detections WHERE rowid = ?", [(row["id"],) for row in rows])
+        db.executemany(
+            "DELETE FROM detections WHERE rowid = ?", [(row["id"],) for row in rows]
+        )
         db.commit()
         committed = True
         result = {"ok": True, "lines": len(rows), "files": len(files)}
         if quarantine:
             try:
-                finish_stage(root_fd, quarantine, staging_fd, list(files), restore=False)
-                db.execute("DELETE FROM recording_deletions WHERE id = ?", (quarantine,))
+                finish_stage(
+                    root_fd, quarantine, staging_fd, list(files), restore=False
+                )
+                db.execute(
+                    "DELETE FROM recording_deletions WHERE id = ?", (quarantine,)
+                )
                 db.commit()
             except (OSError, DeleteError, sqlite3.Error):
-                result["warning"] = "Detections removed; some private staged files still need cleanup."
+                result["warning"] = (
+                    "Detections removed; some private staged files still need cleanup."
+                )
         return result
     except (OSError, sqlite3.Error, DeleteError) as error:
         db.rollback()
@@ -284,7 +357,10 @@ def delete_recordings(database, recordings, request):
             try:
                 finish_stage(root_fd, quarantine, staging_fd, list(files), restore=True)
             except (OSError, DeleteError):
-                raise DeleteError("Deletion failed. Recordings are preserved in " + str(root / quarantine)) from error
+                raise DeleteError(
+                    "Deletion failed. Recordings are preserved in "
+                    + str(root / quarantine)
+                ) from error
         raise DeleteError(str(error)) from error
     finally:
         db.close()

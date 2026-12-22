@@ -31,7 +31,13 @@ class SeasonalInterpreter:
         return [{"shape": np.array(self.input_shape), "index": 0, "dtype": np.float32}]
 
     def get_output_details(self):
-        return [{"shape": np.array(self.output_shape), "index": 1, "dtype": self.output_dtype}]
+        return [
+            {
+                "shape": np.array(self.output_shape),
+                "index": 1,
+                "dtype": self.output_dtype,
+            }
+        ]
 
     def allocate_tensors(self):
         pass
@@ -47,7 +53,9 @@ class SeasonalInterpreter:
     def get_tensor(self, index):
         if index != 1:
             raise ValueError("invalid model output")
-        return np.array([self.rows.get(self.week, [0.0, 0.0, 0.0, 1.0])], dtype=np.float32)
+        return np.array(
+            [self.rows.get(self.week, [0.0, 0.0, 0.0, 1.0])], dtype=np.float32
+        )
 
 
 class AnnualSpeciesTests(unittest.TestCase):
@@ -56,7 +64,9 @@ class AnnualSpeciesTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.labels = self.root / "BirdNET_GLOBAL_6K_V2.4_Model_FP16_Labels.txt"
-        self.labels.write_text("Turdus migratorius\nCorvus corax\nCalypte anna\nNoise\n")
+        self.labels.write_text(
+            "Turdus migratorius\nCorvus corax\nCalypte anna\nNoise\n"
+        )
         self.model = self.root / "BirdNET_GLOBAL_6K_V2.4_MData_Model_V2_FP16.tflite"
         self.model.write_bytes(b"fixture metadata model")
         self.runtime = SeasonalInterpreter()
@@ -73,7 +83,9 @@ class AnnualSpeciesTests(unittest.TestCase):
 
     def test_unions_winter_summer_and_last_week_without_nonbird_labels(self):
         result = self.annual()
-        self.assertEqual(result["species"], ["Calypte anna", "Corvus corax", "Turdus migratorius"])
+        self.assertEqual(
+            result["species"], ["Calypte anna", "Corvus corax", "Turdus migratorius"]
+        )
         self.assertEqual(result["schema_version"], 1)
         self.assertRegex(result["basis_sha256"], r"^[0-9a-f]{64}$")
 
@@ -89,7 +101,9 @@ class AnnualSpeciesTests(unittest.TestCase):
         self.model.write_bytes(b"different metadata model")
         self.assertNotEqual(baseline, self.annual()["basis_sha256"])
         self.model.write_bytes(b"fixture metadata model")
-        self.labels.write_text("Turdus migratorius\nCorvus corax\nCalypte costae\nNoise\n")
+        self.labels.write_text(
+            "Turdus migratorius\nCorvus corax\nCalypte costae\nNoise\n"
+        )
         self.assertNotEqual(baseline, self.annual()["basis_sha256"])
 
     def test_uses_metadata_model_labels_instead_of_localized_active_model_labels(self):
@@ -106,10 +120,18 @@ class AnnualSpeciesTests(unittest.TestCase):
 
     def test_rejects_bad_coordinates_thresholds_and_model_versions(self):
         cases = [
-            {"latitude": 91}, {"latitude": -91}, {"latitude": float("nan")},
-            {"longitude": 181}, {"longitude": float("inf")}, {"latitude": True},
-            {"threshold": -0.1}, {"threshold": 1.1}, {"threshold": float("nan")},
-            {"threshold": True}, {"model_version": 3}, {"model_version": True},
+            {"latitude": 91},
+            {"latitude": -91},
+            {"latitude": float("nan")},
+            {"longitude": 181},
+            {"longitude": float("inf")},
+            {"latitude": True},
+            {"threshold": -0.1},
+            {"threshold": 1.1},
+            {"threshold": float("nan")},
+            {"threshold": True},
+            {"model_version": 3},
+            {"model_version": True},
         ]
         for values in cases:
             with self.subTest(values=values), self.assertRaises(species.SpeciesError):
@@ -136,7 +158,11 @@ class AnnualSpeciesTests(unittest.TestCase):
                 self.annual()
 
     def test_rejects_invalid_or_duplicate_species_labels(self):
-        for content in ("Turdus migratorius\n<script>\n", "Corvus corax\nCorvus corax\n", ""):
+        for content in (
+            "Turdus migratorius\n<script>\n",
+            "Corvus corax\nCorvus corax\n",
+            "",
+        ):
             with self.subTest(content=content), self.assertRaises(species.SpeciesError):
                 self.labels.write_text(content)
                 self.annual()
@@ -153,10 +179,21 @@ class AnnualSpeciesTests(unittest.TestCase):
             self.annual()
 
     def test_cli_reports_input_failure_without_partial_json_or_traceback(self):
-        completed = subprocess.run([
-            sys.executable, str(HELPER), "--latitude", "nan", "--longitude", "1",
-            "--model-dir", str(self.root),
-        ], capture_output=True, text=True, check=False)
+        completed = subprocess.run(
+            [
+                sys.executable,
+                str(HELPER),
+                "--latitude",
+                "nan",
+                "--longitude",
+                "1",
+                "--model-dir",
+                str(self.root),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         self.assertNotEqual(completed.returncode, 0)
         self.assertEqual(completed.stdout, "")
         self.assertIn("latitude", completed.stderr.lower())

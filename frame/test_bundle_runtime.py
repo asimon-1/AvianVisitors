@@ -35,7 +35,7 @@ def unique_scientific_name(number: int) -> str:
 
 
 def catalog_timestamp(minutes: int = 0) -> str:
-    value = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=minutes)
+    value = dt.datetime.now(dt.UTC) + dt.timedelta(minutes=minutes)
     return value.strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
@@ -127,7 +127,9 @@ class FrameBundleFixture:
             "format_version": 1,
             "updated": updated,
             "object_base_url": bundle_runtime.OBJECT_BASE,
-            "packs": [self.pack] if packs is None and hasattr(self, "pack") else (packs or []),
+            "packs": [self.pack]
+            if packs is None and hasattr(self, "pack")
+            else (packs or []),
         }
         (self.dev / "catalog.json").write_bytes(canonical(catalog))
 
@@ -142,19 +144,38 @@ class FrameBundleFixture:
             digest = hashlib.sha256(raw).hexdigest()
             hashes[scientific] = digest
             (self.dev / "objects" / f"{digest}.png").write_bytes(raw)
-            self.manifest["species"].append({
-                "scientific_name": scientific,
-                "poses": [{"id": "perched", "file": "illustrations/" + bundle_runtime._slug(scientific) + ".png",
-                           "sha256": digest, "bytes": len(raw)}],
-            })
+            self.manifest["species"].append(
+                {
+                    "scientific_name": scientific,
+                    "poses": [
+                        {
+                            "id": "perched",
+                            "file": "illustrations/"
+                            + bundle_runtime._slug(scientific)
+                            + ".png",
+                            "sha256": digest,
+                            "bytes": len(raw),
+                        }
+                    ],
+                }
+            )
         self.manifest_raw = canonical(self.manifest)
         self.manifest_hash = hashlib.sha256(self.manifest_raw).hexdigest()
-        (self.dev / "manifests" / f"{self.manifest_hash}.json").write_bytes(self.manifest_raw)
-        self.pack["manifest"] = {"url": bundle_runtime._manifest_url(self.manifest_hash),
-                                 "sha256": self.manifest_hash, "bytes": len(self.manifest_raw)}
-        self.pack["species"] = [bird["scientific_name"] for bird in self.manifest["species"]]
+        (self.dev / "manifests" / f"{self.manifest_hash}.json").write_bytes(
+            self.manifest_raw
+        )
+        self.pack["manifest"] = {
+            "url": bundle_runtime._manifest_url(self.manifest_hash),
+            "sha256": self.manifest_hash,
+            "bytes": len(self.manifest_raw),
+        }
+        self.pack["species"] = [
+            bird["scientific_name"] for bird in self.manifest["species"]
+        ]
         self.pack["species_count"] = len(self.pack["species"])
-        self.pack["archive_bytes"] = sum(pose["bytes"] for bird in self.manifest["species"] for pose in bird["poses"])
+        self.pack["archive_bytes"] = sum(
+            pose["bytes"] for bird in self.manifest["species"] for pose in bird["poses"]
+        )
         self.write_catalog()
         return hashes
 
@@ -164,7 +185,9 @@ class FrameBundleRuntimeTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="avian-frame-bundle-")
         self.base = Path(self.temporary.name)
         self.fixture = FrameBundleFixture(self.base)
-        self.config = mock.patch.object(bundle_runtime, "DEFAULT_CONFIG", str(self.base / "config.toml"))
+        self.config = mock.patch.object(
+            bundle_runtime, "DEFAULT_CONFIG", str(self.base / "config.toml")
+        )
         self.config.start()
         self.addCleanup(self.config.stop)
         self.environment = mock.patch.dict(
@@ -181,24 +204,43 @@ class FrameBundleRuntimeTests(unittest.TestCase):
         self.environment.stop()
         self.temporary.cleanup()
 
-    def test_historical_variants_install_and_resolve_without_losing_the_eleventh(self) -> None:
+    def test_historical_variants_install_and_resolve_without_losing_the_eleventh(
+        self,
+    ) -> None:
         bird = self.fixture.manifest["species"][0]
-        bird["poses"] = [{"id": f"variant-{n}", "file": "illustrations/" + bundle_runtime._pose_slug("Corvus corax", f"variant-{n}") + ".png",
-                          "sha256": self.fixture.object_hash, "bytes": len(self.fixture.png)} for n in range(1, 12)]
+        bird["poses"] = [
+            {
+                "id": f"variant-{n}",
+                "file": "illustrations/"
+                + bundle_runtime._pose_slug("Corvus corax", f"variant-{n}")
+                + ".png",
+                "sha256": self.fixture.object_hash,
+                "bytes": len(self.fixture.png),
+            }
+            for n in range(1, 12)
+        ]
         self.fixture.manifest["format_version"] = 2
         self.fixture.manifest["license"] = {"spdx": "LicenseRef-NoC-US"}
         raw = canonical(self.fixture.manifest)
         sha = hashlib.sha256(raw).hexdigest()
         (self.fixture.dev / "manifests" / f"{sha}.json").write_bytes(raw)
-        self.fixture.pack["manifest"] = {"url": bundle_runtime._manifest_url(sha), "sha256": sha, "bytes": len(raw)}
+        self.fixture.pack["manifest"] = {
+            "url": bundle_runtime._manifest_url(sha),
+            "sha256": sha,
+            "bytes": len(raw),
+        }
         self.fixture.pack["license"] = "LicenseRef-NoC-US"
         self.fixture.pack["archive_bytes"] = len(self.fixture.png) * 11
         self.fixture.pack["previews"][0]["pose"] = "variant-1"
         self.fixture.write_catalog()
         bundle_runtime.use(self.fixture.pack["id"])
         active = bundle_runtime.active_bundle()
-        self.assertEqual(active.resolve("Corvus corax", "variant-11").read_bytes(), self.fixture.png)
-        self.assertEqual(active.resolve("Corvus corax", "perched").read_bytes(), self.fixture.png)
+        self.assertEqual(
+            active.resolve("Corvus corax", "variant-11").read_bytes(), self.fixture.png
+        )
+        self.assertEqual(
+            active.resolve("Corvus corax", "perched").read_bytes(), self.fixture.png
+        )
         self.assertIn("corvus-corax-11", active.assets_response()["dims"])
 
     def test_use_by_id_installs_activates_resolves_and_is_idempotent(self) -> None:
@@ -259,7 +301,9 @@ class FrameBundleRuntimeTests(unittest.TestCase):
                 with self.assertRaises(bundle_runtime.BundleError):
                     bundle_runtime.resolve_selector(catalog, selector)
 
-    def test_vendored_catalog_uses_install_payloads_and_rejects_discovery_urls(self) -> None:
+    def test_vendored_catalog_uses_install_payloads_and_rejects_discovery_urls(
+        self,
+    ) -> None:
         catalog = bundle_runtime._vendor_catalog()
         expected = {
             "official-birds-of-america": (
@@ -325,9 +369,7 @@ class FrameBundleRuntimeTests(unittest.TestCase):
         with self.assertRaises(bundle_runtime.BundleError) as raised:
             bundle_runtime.use(official["id"])
         self.assertEqual(raised.exception.code, "catalog_collision")
-        self.assertFalse(
-            (self.fixture.root / "community-catalog-v1.json").exists()
-        )
+        self.assertFalse((self.fixture.root / "community-catalog-v1.json").exists())
 
     def test_render_failure_rolls_back_the_exact_previous_state(self) -> None:
         before = bundle_runtime._load_state(self.fixture.root)
@@ -373,10 +415,7 @@ class FrameBundleRuntimeTests(unittest.TestCase):
     def test_active_pack_rejects_a_symlinked_version_ancestor(self) -> None:
         reference = bundle_runtime.use(self.fixture.pack["id"])["bundle"]
         version_dir = (
-            self.fixture.root
-            / "packs"
-            / reference["id"]
-            / reference["version"]
+            self.fixture.root / "packs" / reference["id"] / reference["version"]
         )
         relocated = self.base / "relocated-version"
         version_dir.rename(relocated)
@@ -414,7 +453,9 @@ class FrameBundleRuntimeTests(unittest.TestCase):
 
     def test_active_index_must_match_the_checksum_bound_manifest(self) -> None:
         installed = bundle_runtime.use(self.fixture.pack["id"])["bundle"]
-        index_path = bundle_runtime._pack_dir(self.fixture.root, installed) / "index.json"
+        index_path = (
+            bundle_runtime._pack_dir(self.fixture.root, installed) / "index.json"
+        )
         index = json.loads(index_path.read_text())
         index["assets"] = {}
         index_path.write_bytes(canonical(index))
@@ -451,9 +492,7 @@ class FrameBundleRuntimeTests(unittest.TestCase):
             canonical(manifest),
             {"id": manifest["id"], "version": manifest["version"]},
         )
-        self.assertEqual(
-            checked["species"][0]["scientific_name"], "Corvus corax"
-        )
+        self.assertEqual(checked["species"][0]["scientific_name"], "Corvus corax")
         self.assertEqual(set(checked["assets"]), {"corvus-corax"})
 
     def test_manifest_contract_rejects_missing_and_unknown_fields(self) -> None:
@@ -477,7 +516,9 @@ class FrameBundleRuntimeTests(unittest.TestCase):
                     )
                 self.assertEqual(raised.exception.code, "invalid_manifest")
 
-    def test_community_catalog_contract_rejects_unknown_review_and_official_ids(self) -> None:
+    def test_community_catalog_contract_rejects_unknown_review_and_official_ids(
+        self,
+    ) -> None:
         cases = []
         unknown = copy.deepcopy(self.fixture.pack)
         unknown["install_hook"] = "run-me"
@@ -506,7 +547,9 @@ class FrameBundleRuntimeTests(unittest.TestCase):
                 self.assertEqual(raised.exception.code, code)
         self.assertFalse((self.fixture.root / "community-catalog-v1.json").exists())
 
-    def test_future_catalog_is_rejected_before_it_can_poison_the_cache_floor(self) -> None:
+    def test_future_catalog_is_rejected_before_it_can_poison_the_cache_floor(
+        self,
+    ) -> None:
         self.fixture.write_catalog(updated="2999-01-01T00:00:00.000Z")
         with self.assertRaises(bundle_runtime.BundleError) as raised:
             bundle_runtime.use(self.fixture.pack["id"])
@@ -516,11 +559,15 @@ class FrameBundleRuntimeTests(unittest.TestCase):
             (self.fixture.root / "community-catalog-bindings-v1.json").exists()
         )
 
-    def test_catalog_binding_history_survives_delist_and_exact_reappearance(self) -> None:
+    def test_catalog_binding_history_survives_delist_and_exact_reappearance(
+        self,
+    ) -> None:
         bundle_runtime.use(self.fixture.pack["id"])
         self.fixture.write_catalog(updated=catalog_timestamp(1), packs=[])
         merged = bundle_runtime.refresh_catalog(self.fixture.root)
-        self.assertNotIn(self.fixture.pack["id"], {item["id"] for item in merged["packs"]})
+        self.assertNotIn(
+            self.fixture.pack["id"], {item["id"] for item in merged["packs"]}
+        )
 
         downgraded = copy.deepcopy(self.fixture.pack)
         downgraded["version"] = "1.2.2"
@@ -540,10 +587,14 @@ class FrameBundleRuntimeTests(unittest.TestCase):
             bundle_runtime.refresh_catalog(self.fixture.root)
         self.assertEqual(raised.exception.code, "catalog_rebinding")
 
-        self.fixture.write_catalog(updated=catalog_timestamp(4), packs=[self.fixture.pack])
+        self.fixture.write_catalog(
+            updated=catalog_timestamp(4), packs=[self.fixture.pack]
+        )
         merged = bundle_runtime.refresh_catalog(self.fixture.root)
         self.assertEqual(
-            bundle_runtime.resolve_selector(merged, self.fixture.pack["id"])["manifest"],
+            bundle_runtime.resolve_selector(merged, self.fixture.pack["id"])[
+                "manifest"
+            ],
             self.fixture.pack["manifest"],
         )
         history = json.loads(
@@ -564,9 +615,7 @@ class FrameBundleRuntimeTests(unittest.TestCase):
         history_bytes = history.read_bytes()
 
         cache.unlink()
-        self.fixture.write_catalog(
-            updated="2026-09-08T11:59:59.999Z", packs=[]
-        )
+        self.fixture.write_catalog(updated="2026-09-08T11:59:59.999Z", packs=[])
         with self.assertRaises(bundle_runtime.BundleError) as raised:
             bundle_runtime.refresh_catalog(self.fixture.root)
         self.assertEqual(raised.exception.code, "catalog_rollback")
@@ -582,9 +631,7 @@ class FrameBundleRuntimeTests(unittest.TestCase):
         self.fixture.write_catalog(updated=original_updated)
         bundle_runtime.refresh_catalog(self.fixture.root)
         cache.write_bytes(b"{broken\n")
-        self.fixture.write_catalog(
-            updated="2026-09-08T11:59:59.999Z", packs=[]
-        )
+        self.fixture.write_catalog(updated="2026-09-08T11:59:59.999Z", packs=[])
         with self.assertRaises(bundle_runtime.BundleError) as raised:
             bundle_runtime.refresh_catalog(self.fixture.root)
         self.assertEqual(raised.exception.code, "catalog_rollback")
@@ -686,7 +733,9 @@ class FrameBundleRuntimeTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, "bundle_too_large")
         self.assertEqual((final / "masks.json").read_bytes(), corrupt)
 
-    def test_cli_uses_renderer_configured_custom_root_and_ignores_root_override(self) -> None:
+    def test_cli_uses_renderer_configured_custom_root_and_ignores_root_override(
+        self,
+    ) -> None:
         home = self.base / "cli-home"
         config_dir = home / ".birdframe"
         config_dir.mkdir(parents=True)
@@ -732,11 +781,14 @@ class FrameBundleRuntimeTests(unittest.TestCase):
             "PYTHONSTARTUP": "/tmp/startup.py",
             "PYTHONWARNINGS": "error",
         }
-        with mock.patch.dict(os.environ, poisoned, clear=False), mock.patch.object(
-            bundle_runtime.subprocess,
-            "run",
-            return_value=mock.Mock(returncode=0),
-        ) as run:
+        with (
+            mock.patch.dict(os.environ, poisoned, clear=False),
+            mock.patch.object(
+                bundle_runtime.subprocess,
+                "run",
+                return_value=mock.Mock(returncode=0),
+            ) as run,
+        ):
             bundle_runtime._render_callback()
         environment = run.call_args.kwargs["env"]
         for name in poisoned:
@@ -745,42 +797,100 @@ class FrameBundleRuntimeTests(unittest.TestCase):
         self.assertEqual(environment["PYTHONDONTWRITEBYTECODE"], "1")
         self.assertFalse(run.call_args.kwargs["check"])
 
-    def test_location_install_fetches_only_selected_objects_and_keeps_full_manifest(self) -> None:
+    def test_location_install_fetches_only_selected_objects_and_keeps_full_manifest(
+        self,
+    ) -> None:
         hashes = self.fixture.add_species()
-        basis = {"schema_version": 1, "species": ["Calypte anna", "Corvus corax"], "basis_sha256": "a" * 64}
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", return_value=basis), \
-             mock.patch.object(bundle_runtime, "_download", wraps=bundle_runtime._download) as download:
+        basis = {
+            "schema_version": 1,
+            "species": ["Calypte anna", "Corvus corax"],
+            "basis_sha256": "a" * 64,
+        }
+        with (
+            mock.patch.object(
+                bundle_runtime, "_resolve_selection_basis", return_value=basis
+            ),
+            mock.patch.object(
+                bundle_runtime, "_download", wraps=bundle_runtime._download
+            ) as download,
+        ):
             result = bundle_runtime.use(self.fixture.pack["id"])
         active = bundle_runtime.active_bundle()
         self.assertEqual(active.drawable_slugs, {"calypte-anna", "corvus-corax"})
-        self.assertEqual((active.directory / "manifest.json").read_bytes(), self.fixture.manifest_raw)
+        self.assertEqual(
+            (active.directory / "manifest.json").read_bytes(), self.fixture.manifest_raw
+        )
         receipt_raw = (active.directory / "selection.json").read_bytes()
         receipt = json.loads(receipt_raw)
-        self.assertEqual(receipt, {"schema_version": 1, "mode": "local", "manifest_sha256": self.fixture.manifest_hash,
-                                   "species": basis["species"], "basis_sha256": basis["basis_sha256"]})
+        self.assertEqual(
+            receipt,
+            {
+                "schema_version": 1,
+                "mode": "local",
+                "manifest_sha256": self.fixture.manifest_hash,
+                "species": basis["species"],
+                "basis_sha256": basis["basis_sha256"],
+            },
+        )
         selection_revision = hashlib.sha256(receipt_raw).hexdigest()
         self.assertEqual(result["bundle"]["selection_revision"], selection_revision)
-        self.assertEqual(active.assets_response()["active"]["content_revision"], selection_revision)
-        requested_objects = {call.args[0] for call in download.call_args_list if "/objects/" in call.args[0]}
-        self.assertEqual(requested_objects, {bundle_runtime._object_url(hashes[name]) for name in basis["species"]})
-        self.assertFalse(bundle_runtime._object_path(self.fixture.root, hashes["Haemorhous mexicanus"]).exists())
+        self.assertEqual(
+            active.assets_response()["active"]["content_revision"], selection_revision
+        )
+        requested_objects = {
+            call.args[0]
+            for call in download.call_args_list
+            if "/objects/" in call.args[0]
+        }
+        self.assertEqual(
+            requested_objects,
+            {bundle_runtime._object_url(hashes[name]) for name in basis["species"]},
+        )
+        self.assertFalse(
+            bundle_runtime._object_path(
+                self.fixture.root, hashes["Haemorhous mexicanus"]
+            ).exists()
+        )
 
-    def test_all_species_override_skips_location_and_downloads_full_inventory(self) -> None:
+    def test_all_species_override_skips_location_and_downloads_full_inventory(
+        self,
+    ) -> None:
         self.fixture.add_species()
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", side_effect=RuntimeError("offline")) as resolve:
+        with mock.patch.object(
+            bundle_runtime,
+            "_resolve_selection_basis",
+            side_effect=RuntimeError("offline"),
+        ) as resolve:
             bundle_runtime.use(self.fixture.pack["id"], all_species=True)
         resolve.assert_not_called()
         active = bundle_runtime.active_bundle()
         self.assertEqual(len(active.drawable_slugs), 3)
-        self.assertEqual(json.loads((active.directory / "selection.json").read_bytes())["mode"], "all")
+        self.assertEqual(
+            json.loads((active.directory / "selection.json").read_bytes())["mode"],
+            "all",
+        )
 
-    def test_location_change_creates_a_distinct_selection_and_rolls_back_exactly(self) -> None:
+    def test_location_change_creates_a_distinct_selection_and_rolls_back_exactly(
+        self,
+    ) -> None:
         self.fixture.add_species()
-        first_basis = {"schema_version": 1, "species": ["Corvus corax"], "basis_sha256": "a" * 64}
-        second_basis = {"schema_version": 1, "species": ["Calypte anna"], "basis_sha256": "b" * 64}
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", return_value=first_basis):
+        first_basis = {
+            "schema_version": 1,
+            "species": ["Corvus corax"],
+            "basis_sha256": "a" * 64,
+        }
+        second_basis = {
+            "schema_version": 1,
+            "species": ["Calypte anna"],
+            "basis_sha256": "b" * 64,
+        }
+        with mock.patch.object(
+            bundle_runtime, "_resolve_selection_basis", return_value=first_basis
+        ):
             first = bundle_runtime.use(self.fixture.pack["id"])["bundle"]
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", return_value=second_basis):
+        with mock.patch.object(
+            bundle_runtime, "_resolve_selection_basis", return_value=second_basis
+        ):
             second = bundle_runtime.use(self.fixture.pack["id"])["bundle"]
             self.assertFalse(bundle_runtime.use(self.fixture.pack["id"])["changed"])
         self.assertEqual(first["revision"], second["revision"])
@@ -788,20 +898,39 @@ class FrameBundleRuntimeTests(unittest.TestCase):
         self.assertTrue(bundle_runtime._pack_dir(self.fixture.root, first).is_dir())
         bundle_runtime.rollback()
         self.assertEqual(bundle_runtime.active_bundle().reference, first)
-        self.assertEqual(bundle_runtime.active_bundle().drawable_slugs, {"corvus-corax"})
+        self.assertEqual(
+            bundle_runtime.active_bundle().drawable_slugs, {"corvus-corax"}
+        )
 
-    def test_unrelated_local_species_reuses_profile_without_rendering_again(self) -> None:
+    def test_unrelated_local_species_reuses_profile_without_rendering_again(
+        self,
+    ) -> None:
         self.fixture.add_species()
-        first_basis = {"schema_version": 1, "species": ["Corvus corax"], "basis_sha256": "a" * 64}
-        second_basis = {"schema_version": 1, "species": ["Corvus corax", "Passer domesticus"],
-                        "basis_sha256": "b" * 64}
+        first_basis = {
+            "schema_version": 1,
+            "species": ["Corvus corax"],
+            "basis_sha256": "a" * 64,
+        }
+        second_basis = {
+            "schema_version": 1,
+            "species": ["Corvus corax", "Passer domesticus"],
+            "basis_sha256": "b" * 64,
+        }
         renders = []
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", return_value=first_basis):
-            first = bundle_runtime.use(self.fixture.pack["id"], render=lambda: renders.append("rendered"))
+        with mock.patch.object(
+            bundle_runtime, "_resolve_selection_basis", return_value=first_basis
+        ):
+            first = bundle_runtime.use(
+                self.fixture.pack["id"], render=lambda: renders.append("rendered")
+            )
         directory = bundle_runtime._pack_dir(self.fixture.root, first["bundle"])
         receipt = (directory / "selection.json").read_bytes()
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", return_value=second_basis):
-            second = bundle_runtime.use(self.fixture.pack["id"], render=lambda: renders.append("rendered"))
+        with mock.patch.object(
+            bundle_runtime, "_resolve_selection_basis", return_value=second_basis
+        ):
+            second = bundle_runtime.use(
+                self.fixture.pack["id"], render=lambda: renders.append("rendered")
+            )
         self.assertEqual(second["bundle"], first["bundle"])
         self.assertFalse(second["changed"])
         self.assertEqual(renders, ["rendered"])
@@ -810,28 +939,51 @@ class FrameBundleRuntimeTests(unittest.TestCase):
 
     def test_equivalent_profile_reuse_rejects_corrupt_cached_inventory(self) -> None:
         self.fixture.add_species()
-        first_basis = {"schema_version": 1, "species": ["Corvus corax"], "basis_sha256": "a" * 64}
-        second_basis = {"schema_version": 1, "species": ["Corvus corax", "Passer domesticus"],
-                        "basis_sha256": "b" * 64}
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", return_value=first_basis):
+        first_basis = {
+            "schema_version": 1,
+            "species": ["Corvus corax"],
+            "basis_sha256": "a" * 64,
+        }
+        second_basis = {
+            "schema_version": 1,
+            "species": ["Corvus corax", "Passer domesticus"],
+            "basis_sha256": "b" * 64,
+        }
+        with mock.patch.object(
+            bundle_runtime, "_resolve_selection_basis", return_value=first_basis
+        ):
             first = bundle_runtime.use(self.fixture.pack["id"])["bundle"]
         directory = bundle_runtime._pack_dir(self.fixture.root, first)
         index = json.loads((directory / "index.json").read_bytes())
         index["assets"] = {}
         (directory / "index.json").write_bytes(canonical(index))
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", return_value=second_basis):
+        with mock.patch.object(
+            bundle_runtime, "_resolve_selection_basis", return_value=second_basis
+        ):
             second = bundle_runtime.use(self.fixture.pack["id"])["bundle"]
         self.assertNotEqual(second, first)
-        self.assertEqual(bundle_runtime.active_bundle().drawable_slugs, {"corvus-corax"})
+        self.assertEqual(
+            bundle_runtime.active_bundle().drawable_slugs, {"corvus-corax"}
+        )
 
     def test_equivalent_profile_reuse_prefers_the_active_profile(self) -> None:
         self.fixture.add_species()
-        basis = {"schema_version": 1, "species": ["Corvus corax"], "basis_sha256": "a" * 64}
+        basis = {
+            "schema_version": 1,
+            "species": ["Corvus corax"],
+            "basis_sha256": "a" * 64,
+        }
         other_basis = {**basis, "basis_sha256": "b" * 64}
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", return_value=basis):
+        with mock.patch.object(
+            bundle_runtime, "_resolve_selection_basis", return_value=basis
+        ):
             first = bundle_runtime.use(self.fixture.pack["id"])["bundle"]
-            with mock.patch.object(bundle_runtime, "_equivalent_selection_reference", return_value=None):
-                duplicate = bundle_runtime._install(self.fixture.root, self.fixture.pack, other_basis)
+            with mock.patch.object(
+                bundle_runtime, "_equivalent_selection_reference", return_value=None
+            ):
+                duplicate = bundle_runtime._install(
+                    self.fixture.root, self.fixture.pack, other_basis
+                )
             render = mock.Mock()
             repeated = bundle_runtime.use(self.fixture.pack["id"], render=render)
         self.assertNotEqual(first, duplicate)
@@ -839,27 +991,47 @@ class FrameBundleRuntimeTests(unittest.TestCase):
         self.assertFalse(repeated["changed"])
         render.assert_not_called()
 
-    def test_rollback_rejects_corrupt_previous_selection_before_activation(self) -> None:
+    def test_rollback_rejects_corrupt_previous_selection_before_activation(
+        self,
+    ) -> None:
         self.fixture.add_species()
         first = bundle_runtime.use(self.fixture.pack["id"], all_species=True)["bundle"]
-        basis = {"schema_version": 1, "species": ["Corvus corax"], "basis_sha256": "a" * 64}
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", return_value=basis):
+        basis = {
+            "schema_version": 1,
+            "species": ["Corvus corax"],
+            "basis_sha256": "a" * 64,
+        }
+        with mock.patch.object(
+            bundle_runtime, "_resolve_selection_basis", return_value=basis
+        ):
             bundle_runtime.use(self.fixture.pack["id"])
         before = bundle_runtime._load_state(self.fixture.root)
-        (bundle_runtime._pack_dir(self.fixture.root, first) / "selection.json").write_bytes(b"{}\n")
+        (
+            bundle_runtime._pack_dir(self.fixture.root, first) / "selection.json"
+        ).write_bytes(b"{}\n")
         with self.assertRaises(bundle_runtime.BundleError):
             bundle_runtime.rollback()
         self.assertEqual(bundle_runtime._load_state(self.fixture.root), before)
 
     def test_malformed_selection_receipt_and_extra_inventory_fail_closed(self) -> None:
         self.fixture.add_species()
-        basis = {"schema_version": 1, "species": ["Corvus corax"], "basis_sha256": "a" * 64}
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", return_value=basis):
+        basis = {
+            "schema_version": 1,
+            "species": ["Corvus corax"],
+            "basis_sha256": "a" * 64,
+        }
+        with mock.patch.object(
+            bundle_runtime, "_resolve_selection_basis", return_value=basis
+        ):
             reference = bundle_runtime.use(self.fixture.pack["id"])["bundle"]
         directory = bundle_runtime._pack_dir(self.fixture.root, reference)
         receipt_path = directory / "selection.json"
         original = receipt_path.read_bytes()
-        for raw in (original.replace(b'"mode":"local"', b'"mode":"all"'), b"{}\n", original + b"\n"):
+        for raw in (
+            original.replace(b'"mode":"local"', b'"mode":"all"'),
+            b"{}\n",
+            original + b"\n",
+        ):
             with self.subTest(raw=raw):
                 receipt_path.write_bytes(raw)
                 with self.assertRaises(bundle_runtime.BundleError):
@@ -869,37 +1041,74 @@ class FrameBundleRuntimeTests(unittest.TestCase):
         with self.assertRaises(bundle_runtime.BundleError):
             bundle_runtime.active_bundle()
 
-    def test_empty_selection_or_resolver_failure_preserves_the_active_bundle(self) -> None:
+    def test_empty_selection_or_resolver_failure_preserves_the_active_bundle(
+        self,
+    ) -> None:
         self.fixture.add_species()
         bundle_runtime.use(self.fixture.pack["id"], all_species=True)
         before = bundle_runtime._load_state(self.fixture.root)
-        for basis in ({"schema_version": 1, "species": ["Passer domesticus"], "basis_sha256": "a" * 64},
-                      {"schema_version": 1, "species": [], "basis_sha256": "a" * 64}):
-            with mock.patch.object(bundle_runtime, "_resolve_selection_basis", return_value=basis):
-                with self.assertRaises(bundle_runtime.BundleError):
-                    bundle_runtime.use(self.fixture.pack["id"])
-            self.assertEqual(bundle_runtime._load_state(self.fixture.root), before)
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", side_effect=bundle_runtime.BundleError("offline", "location_unavailable")):
-            with self.assertRaises(bundle_runtime.BundleError):
+        for basis in (
+            {
+                "schema_version": 1,
+                "species": ["Passer domesticus"],
+                "basis_sha256": "a" * 64,
+            },
+            {"schema_version": 1, "species": [], "basis_sha256": "a" * 64},
+        ):
+            with (
+                mock.patch.object(
+                    bundle_runtime, "_resolve_selection_basis", return_value=basis
+                ),
+                self.assertRaises(bundle_runtime.BundleError),
+            ):
                 bundle_runtime.use(self.fixture.pack["id"])
+            self.assertEqual(bundle_runtime._load_state(self.fixture.root), before)
+        with (
+            mock.patch.object(
+                bundle_runtime,
+                "_resolve_selection_basis",
+                side_effect=bundle_runtime.BundleError(
+                    "offline", "location_unavailable"
+                ),
+            ),
+            self.assertRaises(bundle_runtime.BundleError),
+        ):
+            bundle_runtime.use(self.fixture.pack["id"])
         self.assertEqual(bundle_runtime._load_state(self.fixture.root), before)
 
     def test_failed_subset_render_restores_previous_selection(self) -> None:
         self.fixture.add_species()
         bundle_runtime.use(self.fixture.pack["id"], all_species=True)
         before = bundle_runtime._load_state(self.fixture.root)
-        basis = {"schema_version": 1, "species": ["Corvus corax"], "basis_sha256": "a" * 64}
-        with mock.patch.object(bundle_runtime, "_resolve_selection_basis", return_value=basis):
-            with self.assertRaises(bundle_runtime.BundleError) as raised:
-                bundle_runtime.use(self.fixture.pack["id"], render=mock.Mock(side_effect=RuntimeError("panel failed")))
+        basis = {
+            "schema_version": 1,
+            "species": ["Corvus corax"],
+            "basis_sha256": "a" * 64,
+        }
+        with (
+            mock.patch.object(
+                bundle_runtime, "_resolve_selection_basis", return_value=basis
+            ),
+            self.assertRaises(bundle_runtime.BundleError) as raised,
+        ):
+            bundle_runtime.use(
+                self.fixture.pack["id"],
+                render=mock.Mock(side_effect=RuntimeError("panel failed")),
+            )
         self.assertEqual(raised.exception.code, "render_failed")
         self.assertEqual(bundle_runtime._load_state(self.fixture.root), before)
         self.assertEqual(len(bundle_runtime.active_bundle().drawable_slugs), 3)
 
     def test_legacy_full_install_remains_valid_alongside_new_selections(self) -> None:
-        reference = bundle_runtime.use(self.fixture.pack["id"], all_species=True)["bundle"]
+        reference = bundle_runtime.use(self.fixture.pack["id"], all_species=True)[
+            "bundle"
+        ]
         selected = bundle_runtime._pack_dir(self.fixture.root, reference)
-        legacy_reference = {key: value for key, value in reference.items() if key != "selection_revision"}
+        legacy_reference = {
+            key: value
+            for key, value in reference.items()
+            if key != "selection_revision"
+        }
         legacy = bundle_runtime._pack_dir(self.fixture.root, legacy_reference)
         for filename in ("manifest.json", "dims.json", "masks.json"):
             (legacy / filename).write_bytes((selected / filename).read_bytes())
@@ -913,33 +1122,67 @@ class FrameBundleRuntimeTests(unittest.TestCase):
         bundle_runtime._save_state(self.fixture.root, state)
         active = bundle_runtime.active_bundle()
         self.assertEqual(active.reference, legacy_reference)
-        self.assertEqual(active.assets_response()["active"]["content_revision"], self.fixture.manifest_hash)
-        self.assertEqual(active.resolve("Corvus corax", "perched").read_bytes(), self.fixture.png)
+        self.assertEqual(
+            active.assets_response()["active"]["content_revision"],
+            self.fixture.manifest_hash,
+        )
+        self.assertEqual(
+            active.resolve("Corvus corax", "perched").read_bytes(), self.fixture.png
+        )
 
-    def test_location_resolver_uses_exact_birdweather_station_and_annual_model(self) -> None:
-        basis = {"schema_version": 1, "species": ["Corvus corax"], "basis_sha256": "a" * 64}
+    def test_location_resolver_uses_exact_birdweather_station_and_annual_model(
+        self,
+    ) -> None:
+        basis = {
+            "schema_version": 1,
+            "species": ["Corvus corax"],
+            "basis_sha256": "a" * 64,
+        }
         weather = mock.Mock()
         weather.station_location.return_value = (37.7, -122.4)
         weather.top_species_for_station.return_value = [{"sci": "Calypte anna", "n": 1}]
         helper = mock.Mock()
         helper.annual_species.return_value = basis
-        with mock.patch.object(bundle_runtime, "_load_checkout_module", side_effect=[weather, helper]):
-            actual = bundle_runtime._resolve_selection_basis({"species_source": "birdweather", "bw_station_id": "42"})
+        with mock.patch.object(
+            bundle_runtime, "_load_checkout_module", side_effect=[weather, helper]
+        ):
+            actual = bundle_runtime._resolve_selection_basis(
+                {"species_source": "birdweather", "bw_station_id": "42"}
+            )
         self.assertEqual(actual["species"], ["Calypte anna", "Corvus corax"])
-        self.assertEqual(actual["basis_sha256"], hashlib.sha256(canonical({"model": basis["basis_sha256"], "extras": ["Calypte anna"]})).hexdigest())
+        self.assertEqual(
+            actual["basis_sha256"],
+            hashlib.sha256(
+                canonical({"model": basis["basis_sha256"], "extras": ["Calypte anna"]})
+            ).hexdigest(),
+        )
         weather.station_location.assert_called_once_with("42")
         weather.top_species_for_station.assert_called_once_with("42", days=7, limit=200)
         weather.top_species.assert_not_called()
         weather.geocode.assert_not_called()
-        helper.annual_species.assert_called_once_with(37.7, -122.4, Path(bundle_runtime.__file__).resolve().parent.parent / "model")
+        helper.annual_species.assert_called_once_with(
+            37.7,
+            -122.4,
+            Path(bundle_runtime.__file__).resolve().parent.parent / "model",
+        )
 
     def test_mirror_location_endpoint_distinguishes_unset_from_invalid(self) -> None:
         config = {"shoot": True}
         responses = [
             {"ok": True, "schema_version": 1, "species": None, "basis_sha256": None},
-            {"ok": True, "schema_version": 1, "species": ["Corvus corax"], "basis_sha256": "a" * 64},
+            {
+                "ok": True,
+                "schema_version": 1,
+                "species": ["Corvus corax"],
+                "basis_sha256": "a" * 64,
+            },
             {"ok": False, "error": "offline"},
-            {"ok": True, "schema_version": 1, "species": None, "basis_sha256": "a" * 64},
+            {
+                "ok": True,
+                "schema_version": 1,
+                "species": None,
+                "basis_sha256": "a" * 64,
+            },
         ]
         for index, value in enumerate(responses):
             with self.subTest(value=value):
@@ -948,28 +1191,60 @@ class FrameBundleRuntimeTests(unittest.TestCase):
                 response.read.return_value = canonical(value)
                 opener = mock.Mock()
                 opener.open.return_value = response
-                with mock.patch.object(bundle_runtime.urllib.request, "build_opener", return_value=opener):
+                with mock.patch.object(
+                    bundle_runtime.urllib.request, "build_opener", return_value=opener
+                ):
                     if index < 2:
                         actual = bundle_runtime._resolve_selection_basis(config)
-                        self.assertEqual(actual, None if index == 0 else {key: item for key, item in value.items() if key != "ok"})
+                        self.assertEqual(
+                            actual,
+                            None
+                            if index == 0
+                            else {
+                                key: item for key, item in value.items() if key != "ok"
+                            },
+                        )
                     else:
                         with self.assertRaises(bundle_runtime.BundleError):
                             bundle_runtime._resolve_selection_basis(config)
-                self.assertEqual(opener.open.call_args.args[0].full_url, "http://birdnet.local/avian/api/bundle-species.php")
+                self.assertEqual(
+                    opener.open.call_args.args[0].full_url,
+                    "http://birdnet.local/avian/api/bundle-species.php",
+                )
                 response.read.assert_called_once_with(bundle_runtime.SELECTION_MAX + 1)
 
     def test_zip_location_keeps_annual_birds_and_observed_area_birds(self) -> None:
-        basis = {"schema_version": 1, "species": ["Corvus corax"], "basis_sha256": "a" * 64}
+        basis = {
+            "schema_version": 1,
+            "species": ["Corvus corax"],
+            "basis_sha256": "a" * 64,
+        }
         weather = mock.Mock()
         weather.geocode.return_value = (37.7, -122.4)
-        weather.top_species.side_effect = [[{"sci": "Calypte anna"}], [], [{"sci": "Haemorhous mexicanus"}]]
+        weather.top_species.side_effect = [
+            [{"sci": "Calypte anna"}],
+            [],
+            [{"sci": "Haemorhous mexicanus"}],
+        ]
         helper = mock.Mock()
         helper.annual_species.return_value = basis
-        with mock.patch.object(bundle_runtime, "_load_checkout_module", side_effect=[weather, helper]):
-            actual = bundle_runtime._resolve_selection_basis({"species_source": "birdweather", "zip": "94107", "bw_days": 14})
-        self.assertEqual(actual["species"], ["Calypte anna", "Corvus corax", "Haemorhous mexicanus"])
+        with mock.patch.object(
+            bundle_runtime, "_load_checkout_module", side_effect=[weather, helper]
+        ):
+            actual = bundle_runtime._resolve_selection_basis(
+                {"species_source": "birdweather", "zip": "94107", "bw_days": 14}
+            )
+        self.assertEqual(
+            actual["species"], ["Calypte anna", "Corvus corax", "Haemorhous mexicanus"]
+        )
         weather.geocode.assert_called_once_with("94107", "us")
-        self.assertEqual(weather.top_species.call_args_list, [mock.call(37.7, -122.4, miles, days=14, limit=200) for miles in (15, 30, 50)])
+        self.assertEqual(
+            weather.top_species.call_args_list,
+            [
+                mock.call(37.7, -122.4, miles, days=14, limit=200)
+                for miles in (15, 30, 50)
+            ],
+        )
         weather.station_location.assert_not_called()
         weather.top_species_for_station.assert_not_called()
         weather.triangulate.assert_not_called()

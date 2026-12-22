@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Reduce archive-validator output to the bounded hosted result contract."""
+
 from __future__ import annotations
 
 import argparse
@@ -13,11 +14,17 @@ from pathlib import Path
 import bundle_inventory_commitment
 import bundle_submission_check
 
-
 AI_FLAG_CODES = {
-    "not_bird", "bird_uncertain", "species_mismatch", "species_uncertain",
-    "style_outlier", "style_uncertain", "pose_mismatch", "text_or_logo",
-    "multiple_subjects", "visual_artifact",
+    "not_bird",
+    "bird_uncertain",
+    "species_mismatch",
+    "species_uncertain",
+    "style_outlier",
+    "style_uncertain",
+    "pose_mismatch",
+    "text_or_logo",
+    "multiple_subjects",
+    "visual_artifact",
     "pair_mismatch",
 }
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -35,7 +42,10 @@ VERSION = re.compile(
 REGION_CODE = re.compile(r"^[A-Z]{2}(?:-[A-Z0-9]{1,8}){0,3}$")
 LICENSE = re.compile(r"^[A-Za-z0-9.+-]{2,80}$")
 SUPPORTED_HOSTED_LICENSES = {
-    "CC0-1.0", "CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-SA-4.0",
+    "CC0-1.0",
+    "CC-BY-4.0",
+    "CC-BY-SA-4.0",
+    "CC-BY-NC-SA-4.0",
 }
 
 
@@ -49,17 +59,20 @@ def sha256_file(path: Path) -> str:
 
 def clean_finding(value: object) -> str:
     text = " ".join(str(value or "validation failed").split())
-    return "".join(
-        char for char in text
-        if char >= " " and ord(char) != 0x7F and char not in "<>"
-    )[:240] or "validation failed"
+    return (
+        "".join(
+            char
+            for char in text
+            if char >= " " and ord(char) != 0x7F and char not in "<>"
+        )[:240]
+        or "validation failed"
+    )
 
 
 def bounded_text(value: object, limit: int) -> str:
     text = " ".join(str(value or "").split())
     return "".join(
-        char for char in text
-        if char >= " " and ord(char) != 0x7F and char not in "<>"
+        char for char in text if char >= " " and ord(char) != 0x7F and char not in "<>"
     )[:limit]
 
 
@@ -76,7 +89,11 @@ def exact_illustration_path(value: object) -> str:
 def exact_public_text(value: object, limit: int, required: bool = False) -> str:
     if value is None and not required:
         return ""
-    if not isinstance(value, str) or len(value) > limit or (required and not value.strip()):
+    if (
+        not isinstance(value, str)
+        or len(value) > limit
+        or (required and not value.strip())
+    ):
         raise ValueError("public manifest text is invalid")
     if any(
         ord(char) < 0x20
@@ -91,17 +108,26 @@ def exact_public_text(value: object, limit: int, required: bool = False) -> str:
 
 def normalize_public_manifest(value: object, validation: dict) -> dict:
     if not isinstance(value, dict) or set(value) != {
-        "id", "version", "name", "description", "style", "coverage", "license",
-        "attribution", "provenance",
+        "id",
+        "version",
+        "name",
+        "description",
+        "style",
+        "coverage",
+        "license",
+        "attribution",
+        "provenance",
     }:
         raise ValueError("public manifest is invalid")
     pack_id = value.get("id")
     version = value.get("version")
     if (
-        not isinstance(pack_id, str) or not PACK_ID.fullmatch(pack_id)
+        not isinstance(pack_id, str)
+        or not PACK_ID.fullmatch(pack_id)
         or pack_id.startswith("official-")
         or pack_id != validation.get("id")
-        or not isinstance(version, str) or not VERSION.fullmatch(version)
+        or not isinstance(version, str)
+        or not VERSION.fullmatch(version)
         or version != validation.get("version")
     ):
         raise ValueError("public manifest identity is invalid")
@@ -110,9 +136,10 @@ def normalize_public_manifest(value: object, validation: dict) -> dict:
     license_data = value.get("license")
     attribution = value.get("attribution")
     provenance = value.get("provenance")
-    if not all(isinstance(item, dict) for item in (
-        style, coverage, license_data, attribution, provenance
-    )):
+    if not all(
+        isinstance(item, dict)
+        for item in (style, coverage, license_data, attribution, provenance)
+    ):
         raise ValueError("public manifest claims are invalid")
     if (
         set(style) != {"id", "name"}
@@ -130,11 +157,18 @@ def normalize_public_manifest(value: object, validation: dict) -> dict:
     if coverage_type not in {"region", "global", "selection"}:
         raise ValueError("public manifest coverage is invalid")
     if (
-        not isinstance(codes, list) or len(codes) > 32 or len(set(codes)) != len(codes)
-        or any(not isinstance(code, str) or not REGION_CODE.fullmatch(code) for code in codes)
+        not isinstance(codes, list)
+        or len(codes) > 32
+        or len(set(codes)) != len(codes)
+        or any(
+            not isinstance(code, str) or not REGION_CODE.fullmatch(code)
+            for code in codes
+        )
     ):
         raise ValueError("public manifest region codes are invalid")
-    if (coverage_type == "region" and not codes) or (coverage_type == "global" and codes):
+    if (coverage_type == "region" and not codes) or (
+        coverage_type == "global" and codes
+    ):
         raise ValueError("public manifest coverage is invalid")
     spdx = license_data.get("spdx")
     if (
@@ -193,7 +227,9 @@ def normalize_public_manifest(value: object, validation: dict) -> dict:
 
 
 def preview_descriptor(value: object, sampled: bool = False) -> dict | None:
-    if not isinstance(value, dict) or not SHA256.fullmatch(str(value.get("sha256", ""))):
+    if not isinstance(value, dict) or not SHA256.fullmatch(
+        str(value.get("sha256", ""))
+    ):
         return None
     size = value.get("bytes")
     if not isinstance(size, int) or not 1 <= size <= 256 * 1024:
@@ -201,7 +237,11 @@ def preview_descriptor(value: object, sampled: bool = False) -> dict | None:
     result = {"sha256": value["sha256"], "bytes": size}
     if sampled:
         count = value.get("sampled")
-        if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= 12:
+        if (
+            not isinstance(count, int)
+            or isinstance(count, bool)
+            or not 1 <= count <= 12
+        ):
             return None
         result["sampled"] = count
     return result
@@ -216,7 +256,11 @@ def failed_ai_review(error: object = None) -> dict:
         "checked": 0,
         "sampled": 0,
         "bird_assessment": {"not_bird": 0, "uncertain": 0},
-        "style_assessment": {"name_fit": "uncertain", "consistency": "uncertain", "summary": ""},
+        "style_assessment": {
+            "name_fit": "uncertain",
+            "consistency": "uncertain",
+            "summary": "",
+        },
         "flags": [],
         "canonical_samples": [],
         "total_flag_count": 0,
@@ -241,7 +285,12 @@ def normalize_ai_review(value: object, objects: int) -> dict:
         canonical_samples = value.get("canonical_samples")
         total_flag_count = value.get("total_flag_count")
         flags_truncated = value.get("flags_truncated")
-        if schema_version != 1 or not prompt_version or not model or not isinstance(ok, bool):
+        if (
+            schema_version != 1
+            or not prompt_version
+            or not model
+            or not isinstance(ok, bool)
+        ):
             raise ValueError
         if not isinstance(checked, int) or not 0 <= checked <= objects:
             raise ValueError
@@ -268,12 +317,15 @@ def normalize_ai_review(value: object, objects: int) -> dict:
         if consistency not in {"consistent", "mixed", "uncertain"}:
             raise ValueError
         if (
-            not isinstance(flags, list) or len(flags) > 40
-            or not isinstance(canonical_samples, list) or len(canonical_samples) > 40
+            not isinstance(flags, list)
+            or len(flags) > 40
+            or not isinstance(canonical_samples, list)
+            or len(canonical_samples) > 40
         ):
             raise ValueError
         if (
-            not isinstance(total_flag_count, int) or isinstance(total_flag_count, bool)
+            not isinstance(total_flag_count, int)
+            or isinstance(total_flag_count, bool)
             or not len(flags) <= total_flag_count <= objects * 8
             or not isinstance(flags_truncated, bool)
             or flags_truncated != (total_flag_count > len(flags))
@@ -285,7 +337,13 @@ def normalize_ai_review(value: object, objects: int) -> dict:
         sample_ordinals = set()
         for item in canonical_samples:
             if not isinstance(item, dict) or set(item) != {
-                "object_ordinal", "file", "sha256", "bytes", "width", "height", "role",
+                "object_ordinal",
+                "file",
+                "sha256",
+                "bytes",
+                "width",
+                "height",
+                "role",
             }:
                 raise ValueError
             object_ordinal = item.get("object_ordinal")
@@ -296,12 +354,20 @@ def normalize_ai_review(value: object, objects: int) -> dict:
             height = item.get("height")
             role = item.get("role")
             if (
-                not isinstance(object_ordinal, int) or isinstance(object_ordinal, bool)
+                not isinstance(object_ordinal, int)
+                or isinstance(object_ordinal, bool)
                 or not 0 <= object_ordinal < objects
-                or not isinstance(digest, str) or not SHA256.fullmatch(digest)
-                or not isinstance(size, int) or isinstance(size, bool) or not 1 <= size <= 4 * 1024 * 1024
-                or not isinstance(width, int) or isinstance(width, bool) or not 1 <= width <= 4096
-                or not isinstance(height, int) or isinstance(height, bool) or not 1 <= height <= 4096
+                or not isinstance(digest, str)
+                or not SHA256.fullmatch(digest)
+                or not isinstance(size, int)
+                or isinstance(size, bool)
+                or not 1 <= size <= 4 * 1024 * 1024
+                or not isinstance(width, int)
+                or isinstance(width, bool)
+                or not 1 <= width <= 4096
+                or not isinstance(height, int)
+                or isinstance(height, bool)
+                or not 1 <= height <= 4096
                 or role not in {"flag", "control"}
                 or file in sample_files
                 or object_ordinal in sample_ordinals
@@ -310,11 +376,17 @@ def normalize_ai_review(value: object, objects: int) -> dict:
             sample_files.add(file)
             sample_ordinals.add(object_ordinal)
             canonical_total += size
-            normalized_samples.append({
-                "object_ordinal": object_ordinal,
-                "file": file, "sha256": digest, "bytes": size,
-                "width": width, "height": height, "role": role,
-            })
+            normalized_samples.append(
+                {
+                    "object_ordinal": object_ordinal,
+                    "file": file,
+                    "sha256": digest,
+                    "bytes": size,
+                    "width": width,
+                    "height": height,
+                    "role": role,
+                }
+            )
         if canonical_total > 64 * 1024 * 1024:
             raise ValueError
         normalized_flags = []
@@ -328,12 +400,17 @@ def normalize_ai_review(value: object, objects: int) -> dict:
             canonical_index = item.get("canonical_index")
             if code not in AI_FLAG_CODES:
                 raise ValueError
-            if not isinstance(confidence, (int, float)) or isinstance(confidence, bool) or not 0 <= confidence <= 1:
+            if (
+                not isinstance(confidence, (int, float))
+                or isinstance(confidence, bool)
+                or not 0 <= confidence <= 1
+            ):
                 raise ValueError
             if not reason:
                 raise ValueError
             if (
-                not isinstance(canonical_index, int) or isinstance(canonical_index, bool)
+                not isinstance(canonical_index, int)
+                or isinstance(canonical_index, bool)
                 or not 0 <= canonical_index < len(normalized_samples)
                 or normalized_samples[canonical_index]["file"] != file
                 or normalized_samples[canonical_index]["role"] != "flag"
@@ -359,7 +436,10 @@ def normalize_ai_review(value: object, objects: int) -> dict:
             "ok": ok,
             "checked": checked,
             "sampled": sampled,
-            "bird_assessment": {"not_bird": birds["not_bird"], "uncertain": birds["uncertain"]},
+            "bird_assessment": {
+                "not_bird": birds["not_bird"],
+                "uncertain": birds["uncertain"],
+            },
             "style_assessment": {
                 "name_fit": name_fit,
                 "consistency": consistency,
@@ -380,7 +460,9 @@ def normalize_ai_review(value: object, objects: int) -> dict:
         if contact is not None:
             result["contact_sheet"] = contact
         if not ok:
-            result["error"] = bounded_text(value.get("error") or "AI advisory review did not complete", 160)
+            result["error"] = bounded_text(
+                value.get("error") or "AI advisory review did not complete", 160
+            )
         return result
     except (KeyError, TypeError, ValueError):
         return failed_ai_review()
@@ -394,10 +476,18 @@ def build_report(
     ai_review: dict | None = None,
 ) -> dict:
     if not validation.get("ok"):
-        return {"ok": False, "summary": {}, "findings": [clean_finding(validation.get("error"))]}
+        return {
+            "ok": False,
+            "summary": {},
+            "findings": [clean_finding(validation.get("error"))],
+        }
     if context is not None:
         if archive is None:
-            return {"ok": False, "summary": {}, "findings": ["submission claims were not checked"]}
+            return {
+                "ok": False,
+                "summary": {},
+                "findings": ["submission claims were not checked"],
+            }
         try:
             bundle_submission_check.check_claims(archive, context)
         except bundle_submission_check.ClaimMismatch as exc:
@@ -413,10 +503,20 @@ def build_report(
             manifest = bundle.read("manifest.json")
         archive_sha256 = sha256_file(archive)
         manifest_sha256 = hashlib.sha256(manifest).hexdigest()
-    if not SHA256.fullmatch(str(archive_sha256 or "")) or not SHA256.fullmatch(str(manifest_sha256 or "")):
-        return {"ok": False, "summary": {}, "findings": ["validated archive hashes are missing"]}
+    if not SHA256.fullmatch(str(archive_sha256 or "")) or not SHA256.fullmatch(
+        str(manifest_sha256 or "")
+    ):
+        return {
+            "ok": False,
+            "summary": {},
+            "findings": ["validated archive hashes are missing"],
+        }
     if not SHA256.fullmatch(str(publish_manifest_sha256 or "")):
-        return {"ok": False, "summary": {}, "findings": ["canonical publish manifest hash is missing"]}
+        return {
+            "ok": False,
+            "summary": {},
+            "findings": ["canonical publish manifest hash is missing"],
+        }
     summary = {
         "id": validation["id"],
         "version": validation["version"],
@@ -428,19 +528,36 @@ def build_report(
         "publish_manifest_sha256": publish_manifest_sha256,
     }
     try:
-        public_manifest = normalize_public_manifest(validation.get("public_manifest"), validation)
+        public_manifest = normalize_public_manifest(
+            validation.get("public_manifest"), validation
+        )
     except ValueError:
-        return {"ok": False, "summary": summary, "findings": ["validated public manifest claims are missing"]}
+        return {
+            "ok": False,
+            "summary": summary,
+            "findings": ["validated public manifest claims are missing"],
+        }
     findings = []
-    normalized_ai = normalize_ai_review(ai_review, int(validation["objects"])) if ai_review is not None else None
+    normalized_ai = (
+        normalize_ai_review(ai_review, int(validation["objects"]))
+        if ai_review is not None
+        else None
+    )
     if moderation is not None:
-        summary["moderation_checked"] = int(moderation.get("checked", moderation.get("images", 0)))
+        summary["moderation_checked"] = int(
+            moderation.get("checked", moderation.get("images", 0))
+        )
         summary["moderation_flagged"] = int(moderation.get("flagged_count", 0))
         if not moderation.get("ok"):
             result = {
                 "ok": False,
                 "summary": summary,
-                "findings": [clean_finding(moderation.get("error") or "content safety moderation did not complete")],
+                "findings": [
+                    clean_finding(
+                        moderation.get("error")
+                        or "content safety moderation did not complete"
+                    )
+                ],
             }
             if normalized_ai is not None:
                 result["ai_review"] = normalized_ai
@@ -449,7 +566,9 @@ def build_report(
             result = {
                 "ok": False,
                 "summary": summary,
-                "findings": ["content safety moderation did not verify the public manifest"],
+                "findings": [
+                    "content safety moderation did not verify the public manifest"
+                ],
             }
             if normalized_ai is not None:
                 result["ai_review"] = normalized_ai
@@ -468,7 +587,9 @@ def build_report(
             result = {
                 "ok": False,
                 "summary": summary,
-                "findings": ["moderated image inventory does not match the canonical publish inventory"],
+                "findings": [
+                    "moderated image inventory does not match the canonical publish inventory"
+                ],
             }
             if normalized_ai is not None:
                 result["ai_review"] = normalized_ai
@@ -479,37 +600,58 @@ def build_report(
             result = {
                 "ok": False,
                 "summary": summary,
-                "findings": ["content safety moderation did not cover every image and the public manifest"],
+                "findings": [
+                    "content safety moderation did not cover every image and the public manifest"
+                ],
             }
             if normalized_ai is not None:
                 result["ai_review"] = normalized_ai
             return result
         for item in moderation.get("flagged", [])[:20]:
             categories = ", ".join(item.get("categories") or []) or "flagged"
-            findings.append(clean_finding(f"content safety block: {item.get('file', 'image')} ({categories})"))
+            findings.append(
+                clean_finding(
+                    f"content safety block: {item.get('file', 'image')} ({categories})"
+                )
+            )
         if summary["moderation_flagged"]:
             result = {
-                "ok": False, "summary": summary,
-                "findings": findings or ["content safety moderation blocked this submission"],
+                "ok": False,
+                "summary": summary,
+                "findings": findings
+                or ["content safety moderation blocked this submission"],
             }
             if normalized_ai is not None:
                 result["ai_review"] = normalized_ai
             return result
     if normalized_ai is not None:
         if not normalized_ai["ok"]:
-            findings.append(clean_finding("AI advisory incomplete: " + normalized_ai.get("error", "review unavailable")))
+            findings.append(
+                clean_finding(
+                    "AI advisory incomplete: "
+                    + normalized_ai.get("error", "review unavailable")
+                )
+            )
         else:
             style = normalized_ai["style_assessment"]
             if style["name_fit"] != "apt":
-                findings.append(clean_finding(f"AI advisory: style name fit is {style['name_fit']}"))
+                findings.append(
+                    clean_finding(f"AI advisory: style name fit is {style['name_fit']}")
+                )
             if style["consistency"] != "consistent":
-                findings.append(clean_finding(f"AI advisory: bundle style appears {style['consistency']}"))
+                findings.append(
+                    clean_finding(
+                        f"AI advisory: bundle style appears {style['consistency']}"
+                    )
+                )
             if normalized_ai["flags"]:
                 shown = len(normalized_ai["flags"])
                 total = normalized_ai["total_flag_count"]
-                findings.append(clean_finding(
-                    f"AI advisory: showing {shown} of {total} review flag(s); inspect the per-image review"
-                ))
+                findings.append(
+                    clean_finding(
+                        f"AI advisory: showing {shown} of {total} review flag(s); inspect the per-image review"
+                    )
+                )
     result = {
         "ok": True,
         "summary": summary,
@@ -533,8 +675,16 @@ def main() -> int:
         result = json.loads(args.validation.read_text(encoding="utf-8"))
         if not isinstance(result, dict):
             raise ValueError("validator result is not an object")
-        context = json.loads(args.context.read_text(encoding="utf-8")) if args.context else None
-        moderation = json.loads(args.moderation.read_text(encoding="utf-8")) if args.moderation else None
+        context = (
+            json.loads(args.context.read_text(encoding="utf-8"))
+            if args.context
+            else None
+        )
+        moderation = (
+            json.loads(args.moderation.read_text(encoding="utf-8"))
+            if args.moderation
+            else None
+        )
         if args.ai_review:
             try:
                 ai_review = json.loads(args.ai_review.read_text(encoding="utf-8"))
@@ -544,7 +694,11 @@ def main() -> int:
             ai_review = None
         report = build_report(args.archive, result, context, moderation, ai_review)
     except Exception:
-        report = {"ok": False, "summary": {}, "findings": ["validation result could not be read"]}
+        report = {
+            "ok": False,
+            "summary": {},
+            "findings": ["validation result could not be read"],
+        }
     print(json.dumps(report, separators=(",", ":")))
     return 0
 

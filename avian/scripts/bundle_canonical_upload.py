@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Persist the exact moderated canonical bundle package in private storage."""
+
 from __future__ import annotations
 
 import argparse
@@ -13,10 +14,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import bundle_canonical
 import bundle_http
 import bundle_inventory_commitment
-import bundle_canonical
-
 
 CANONICALIZATION = "rgba-png-zero-transparent-v1"
 SUBMISSION_ID = re.compile(r"^[a-z0-9_-]{20,40}$")
@@ -33,7 +33,11 @@ MAX_WORKERS = 4
 
 
 def read_json(path: Path, maximum: int) -> dict:
-    if not path.is_file() or path.is_symlink() or not 1 <= path.stat().st_size <= maximum:
+    if (
+        not path.is_file()
+        or path.is_symlink()
+        or not 1 <= path.stat().st_size <= maximum
+    ):
         raise RuntimeError("canonical package JSON is missing or too large")
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
@@ -71,9 +75,15 @@ def load_package(root: Path, moderation_path: Path) -> dict:
         or moderation.get("metadata_checked") is not True
         or moderation.get("flagged_count") != 0
     ):
-        return {"skipped": True, "reason": "canonical package did not pass complete moderation"}
+        return {
+            "skipped": True,
+            "reason": "canonical package did not pass complete moderation",
+        }
     index = read_json(root / "index.json", MAX_REVIEW_INDEX_BYTES)
-    if index.get("schema_version") != 1 or index.get("canonicalization") != CANONICALIZATION:
+    if (
+        index.get("schema_version") != 1
+        or index.get("canonicalization") != CANONICALIZATION
+    ):
         raise RuntimeError("canonical package format is unsupported")
     items = index.get("items")
     if not isinstance(items, list) or not 1 <= len(items) <= MAX_OBJECTS:
@@ -81,8 +91,10 @@ def load_package(root: Path, moderation_path: Path) -> dict:
     publish_sha = index.get("publish_manifest_sha256")
     inventory_sha = index.get("object_inventory_sha256")
     if (
-        not isinstance(publish_sha, str) or not SHA256.fullmatch(publish_sha)
-        or not isinstance(inventory_sha, str) or not SHA256.fullmatch(inventory_sha)
+        not isinstance(publish_sha, str)
+        or not SHA256.fullmatch(publish_sha)
+        or not isinstance(inventory_sha, str)
+        or not SHA256.fullmatch(inventory_sha)
     ):
         raise RuntimeError("canonical package commitment is invalid")
     manifest_path = root / "publish-manifest.json"
@@ -97,7 +109,11 @@ def load_package(root: Path, moderation_path: Path) -> dict:
     try:
         manifest = json.loads(manifest_raw.decode("utf-8"))
         manifest_inventory = bundle_inventory_commitment.manifest_inventory(manifest)
-    except (UnicodeDecodeError, json.JSONDecodeError, bundle_inventory_commitment.InventoryCommitmentError) as exc:
+    except (
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+        bundle_inventory_commitment.InventoryCommitmentError,
+    ) as exc:
         raise RuntimeError("canonical publish manifest is invalid") from exc
     if len(manifest_inventory) != len(items):
         raise RuntimeError("canonical package inventory does not match its manifest")
@@ -119,26 +135,40 @@ def load_package(root: Path, moderation_path: Path) -> dict:
         width = item.get("width")
         height = item.get("height")
         if (
-            not isinstance(size, int) or isinstance(size, bool) or not 1 <= size <= MAX_OBJECT_BYTES
-            or not isinstance(width, int) or isinstance(width, bool) or not 1 <= width <= 4096
-            or not isinstance(height, int) or isinstance(height, bool) or not 1 <= height <= 4096
+            not isinstance(size, int)
+            or isinstance(size, bool)
+            or not 1 <= size <= MAX_OBJECT_BYTES
+            or not isinstance(width, int)
+            or isinstance(width, bool)
+            or not 1 <= width <= 4096
+            or not isinstance(height, int)
+            or isinstance(height, bool)
+            or not 1 <= height <= 4096
         ):
             raise RuntimeError("canonical package object descriptor is invalid")
         data = checked_file(root / relative, root, relative, sha, size)
         try:
             actual_dimensions = bundle_canonical.validate_canonical_structure(data)
         except bundle_canonical.CanonicalizationError as exc:
-            raise RuntimeError("canonical package object is not a strict RGBA8 PNG") from exc
+            raise RuntimeError(
+                "canonical package object is not a strict RGBA8 PNG"
+            ) from exc
         if actual_dimensions != (width, height):
             raise RuntimeError("canonical package object dimensions do not match")
         total += size
         if total > MAX_TOTAL_BYTES:
             raise RuntimeError("canonical package exceeds its aggregate byte limit")
-        objects.append({
-            "ordinal": ordinal, "file": claim["file"], "sha256": sha,
-            "bytes": size, "width": width, "height": height,
-            "path": root / relative,
-        })
+        objects.append(
+            {
+                "ordinal": ordinal,
+                "file": claim["file"],
+                "sha256": sha,
+                "bytes": size,
+                "width": width,
+                "height": height,
+                "path": root / relative,
+            }
+        )
     actual_inventory_sha = bundle_inventory_commitment.inventory_sha256(objects)
     if actual_inventory_sha != inventory_sha:
         raise RuntimeError("canonical package inventory commitment does not match")
@@ -147,7 +177,10 @@ def load_package(root: Path, moderation_path: Path) -> dict:
         or moderation.get("flagged_count") != 0
         or moderation.get("object_inventory_sha256") != actual_inventory_sha
     ):
-        return {"skipped": True, "reason": "canonical package did not pass complete moderation"}
+        return {
+            "skipped": True,
+            "reason": "canonical package did not pass complete moderation",
+        }
     return {
         "skipped": False,
         "manifest": manifest_raw,
@@ -159,7 +192,12 @@ def load_package(root: Path, moderation_path: Path) -> dict:
 
 
 def put(
-    url: str, data: bytes, content_type: str, sha: str, key: str, attempt: str,
+    url: str,
+    data: bytes,
+    content_type: str,
+    sha: str,
+    key: str,
+    attempt: str,
     source_file: str | None = None,
 ) -> None:
     headers = {
@@ -187,27 +225,38 @@ def put(
         except (OSError, RuntimeError) as exc:
             last_error = exc
         if retry < 3:
-            time.sleep(2 ** retry)
+            time.sleep(2**retry)
     raise RuntimeError("canonical package upload failed") from last_error
 
 
 def upload_package(
-    root: Path, moderation_path: Path, submission: str, key: str, attempt: str,
-    base_url: str = "https://avianvisitors.com", workers: int = MAX_WORKERS,
+    root: Path,
+    moderation_path: Path,
+    submission: str,
+    key: str,
+    attempt: str,
+    base_url: str = "https://avianvisitors.com",
+    workers: int = MAX_WORKERS,
 ) -> dict:
     if not SUBMISSION_ID.fullmatch(submission) or not ATTEMPT.fullmatch(attempt):
         raise RuntimeError("canonical upload identifiers are invalid")
     if not key:
         raise RuntimeError("BUNDLE_VALIDATION_KEY is not configured")
-    if not base_url.startswith("https://") and not base_url.startswith("http://127.0.0.1:"):
+    if not base_url.startswith("https://") and not base_url.startswith(
+        "http://127.0.0.1:"
+    ):
         raise RuntimeError("canonical upload endpoint is invalid")
     package = load_package(root, moderation_path)
     if package.get("skipped"):
         return {"ok": True, **package, "uploaded": 0}
     endpoint = base_url.rstrip("/") + f"/api/bundles/validation/{submission}"
     put(
-        endpoint + "/canonical-manifest", package["manifest"], "application/json",
-        package["publish_manifest_sha256"], key, attempt,
+        endpoint + "/canonical-manifest",
+        package["manifest"],
+        "application/json",
+        package["publish_manifest_sha256"],
+        key,
+        attempt,
     )
 
     def upload_one(item: dict) -> None:
@@ -219,7 +268,11 @@ def upload_package(
             raise RuntimeError("canonical package object changed before upload")
         put(
             endpoint + f"/canonical-objects/{item['ordinal']}",
-            data, "image/png", item["sha256"], key, attempt,
+            data,
+            "image/png",
+            item["sha256"],
+            key,
+            attempt,
             item["file"],
         )
 
@@ -257,9 +310,13 @@ def main() -> int:
     args = parser.parse_args()
     try:
         result = upload_package(
-            args.review_package, args.moderation, args.submission,
-            os.environ.get("BUNDLE_VALIDATION_KEY", ""), args.attempt,
-            args.base_url, args.workers,
+            args.review_package,
+            args.moderation,
+            args.submission,
+            os.environ.get("BUNDLE_VALIDATION_KEY", ""),
+            args.attempt,
+            args.base_url,
+            args.workers,
         )
         print(json.dumps(result, separators=(",", ":")))
         return 0

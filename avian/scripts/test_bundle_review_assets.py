@@ -47,17 +47,32 @@ class BundleReviewAssetsTests(unittest.TestCase):
             (preview / "flag-0.jpg").write_bytes(flag_data)
             (preview / "contact-0.jpg").write_bytes(contact_data)
             result_path = root / "review.json"
-            result_path.write_text(json.dumps({
-                "ok": True,
-                "flags": [{"preview": {
-                    "sha256": hashlib.sha256(flag_data).hexdigest(), "bytes": len(flag_data),
-                }}],
-                "contact_sheet": {
-                    "sha256": hashlib.sha256(contact_data).hexdigest(), "bytes": len(contact_data), "sampled": 1,
-                },
-            }))
+            result_path.write_text(
+                json.dumps(
+                    {
+                        "ok": True,
+                        "flags": [
+                            {
+                                "preview": {
+                                    "sha256": hashlib.sha256(flag_data).hexdigest(),
+                                    "bytes": len(flag_data),
+                                }
+                            }
+                        ],
+                        "contact_sheet": {
+                            "sha256": hashlib.sha256(contact_data).hexdigest(),
+                            "bytes": len(contact_data),
+                            "sampled": 1,
+                        },
+                    }
+                )
+            )
             result = assets.upload_assets(
-                result_path, preview, "submission_1234567890", "secret", self.attempt,
+                result_path,
+                preview,
+                "submission_1234567890",
+                "secret",
+                self.attempt,
                 "https://example.test",
             )
         self.assertEqual(result["uploaded"], 2)
@@ -65,7 +80,9 @@ class BundleReviewAssetsTests(unittest.TestCase):
         first = urlopen.call_args_list[0].args[0]
         self.assertTrue(first.full_url.endswith("/review-assets/flag/0"))
         self.assertEqual(first.get_header("Content-type"), "image/jpeg")
-        self.assertEqual(first.get_header("X-content-sha256"), hashlib.sha256(flag_data).hexdigest())
+        self.assertEqual(
+            first.get_header("X-content-sha256"), hashlib.sha256(flag_data).hexdigest()
+        )
         self.assertEqual(first.get_header("X-bundle-validation-attempt"), self.attempt)
 
     @mock.patch("bundle_review_assets.bundle_http.urlopen")
@@ -75,7 +92,11 @@ class BundleReviewAssetsTests(unittest.TestCase):
             review = root / "review.json"
             review.write_text('{"ok":false}')
             result = assets.upload_assets(
-                review, root, "submission_1234567890", "secret", self.attempt,
+                review,
+                root,
+                "submission_1234567890",
+                "secret",
+                self.attempt,
                 "https://example.test",
             )
         self.assertTrue(result["skipped"])

@@ -1,4 +1,5 @@
 """Exercise the use endpoint with a controlled manager and authenticated caller."""
+
 import json
 import shutil
 import socket
@@ -19,7 +20,10 @@ class BundleUseEndpoint(unittest.TestCase):
         self.directory = Path(self.temp.name)
         shutil.copy2(ROOT / "avian/api/bundles.php", self.directory / "bundles.php")
         if (ROOT / "avian/api/bundle-species.php").exists():
-            shutil.copy2(ROOT / "avian/api/bundle-species.php", self.directory / "bundle-species.php")
+            shutil.copy2(
+                ROOT / "avian/api/bundle-species.php",
+                self.directory / "bundle-species.php",
+            )
         (self.directory / "admin-auth.php").write_text(
             "<?php function avian_require_admin() {} function avian_require_json_action() {} "
             "function avian_is_direct_local_request($server) { return true; }"
@@ -46,14 +50,15 @@ function avian_bundle_run_manager($args, $timeout) {
         self.url = f"http://127.0.0.1:{port}/bundles.php"
         self.server = subprocess.Popen(
             ["php", "-S", f"127.0.0.1:{port}", "-t", str(self.directory)],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
         for _ in range(50):
             try:
                 urllib.request.urlopen(self.url + "?action=snapshot", timeout=1).close()
                 break
             except OSError:
-                time.sleep(.02)
+                time.sleep(0.02)
 
     def tearDown(self):
         self.server.terminate()
@@ -61,8 +66,11 @@ function avian_bundle_run_manager($args, $timeout) {
         self.temp.cleanup()
 
     def post(self, payload):
-        request = urllib.request.Request(self.url, data=json.dumps(payload).encode(),
-                                        headers={"Content-Type": "application/json"})
+        request = urllib.request.Request(
+            self.url,
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json"},
+        )
         try:
             with urllib.request.urlopen(request, timeout=3) as response:
                 return response.status, json.load(response)
@@ -73,50 +81,96 @@ function avian_bundle_run_manager($args, $timeout) {
         status, body = self.post({"action": "use", "id": "test-pack"})
         self.assertEqual(status, 202)
         self.assertTrue(body["accepted"])
-        self.assertEqual(json.loads((self.directory / "argv.json").read_text()),
-                         ["enqueue", "--action", "use", "--id", "test-pack", "--json"])
+        self.assertEqual(
+            json.loads((self.directory / "argv.json").read_text()),
+            ["enqueue", "--action", "use", "--id", "test-pack", "--json"],
+        )
 
     def test_empty_query_returns_snapshot(self):
         with urllib.request.urlopen(self.url, timeout=3) as response:
-            self.assertTrue(json.load(response)['ok'])
+            self.assertTrue(json.load(response)["ok"])
 
     def test_ordered_regions_reach_one_use_job(self):
-        status, body = self.post({'action': 'use', 'ids': ['region-b', 'region-a']})
+        status, body = self.post({"action": "use", "ids": ["region-b", "region-a"]})
         self.assertEqual(status, 202)
-        self.assertTrue(body['accepted'])
-        self.assertEqual(json.loads((self.directory / 'argv.json').read_text()),
-                         ['enqueue', '--action', 'use', '--id', 'region-b', '--id', 'region-a', '--json'])
+        self.assertTrue(body["accepted"])
+        self.assertEqual(
+            json.loads((self.directory / "argv.json").read_text()),
+            [
+                "enqueue",
+                "--action",
+                "use",
+                "--id",
+                "region-b",
+                "--id",
+                "region-a",
+                "--json",
+            ],
+        )
 
     def test_invalid_region_lists_do_not_start_a_job(self):
-        for ids in [[], ['same', 'same'], [None], ['../escape'], 'region-a', list(range(2)),
-                    ['region-' + str(i) for i in range(17)]]:
+        for ids in [
+            [],
+            ["same", "same"],
+            [None],
+            ["../escape"],
+            "region-a",
+            list(range(2)),
+            ["region-" + str(i) for i in range(17)],
+        ]:
             with self.subTest(ids=ids):
-                self.assertEqual(self.post({'action': 'use', 'ids': ids})[0], 400)
-        self.assertEqual(self.post({'action': 'use', 'id': 'a', 'ids': ['b']})[0], 400)
-        self.assertFalse((self.directory / 'argv.json').exists())
+                self.assertEqual(self.post({"action": "use", "ids": ids})[0], 400)
+        self.assertEqual(self.post({"action": "use", "id": "a", "ids": ["b"]})[0], 400)
+        self.assertFalse((self.directory / "argv.json").exists())
 
     def test_ordered_ids_preserve_identity_and_require_a_json_array(self):
-        self.assertEqual(self.post({'action': 'use', 'ids': {'0': 'a', '1': 'b'}})[0], 400)
-        self.assertEqual(self.post({'action': 'use', 'ids': ['woodblock', 'b']})[0], 202)
-        self.assertEqual(json.loads((self.directory / 'argv.json').read_text()),
-                         ['enqueue', '--action', 'use', '--id', 'woodblock', '--id', 'b', '--json'])
+        self.assertEqual(
+            self.post({"action": "use", "ids": {"0": "a", "1": "b"}})[0], 400
+        )
+        self.assertEqual(
+            self.post({"action": "use", "ids": ["woodblock", "b"]})[0], 202
+        )
+        self.assertEqual(
+            json.loads((self.directory / "argv.json").read_text()),
+            ["enqueue", "--action", "use", "--id", "woodblock", "--id", "b", "--json"],
+        )
 
     def test_browser_cannot_supply_location_or_download_authority(self):
-        for field, value in [("latitude", 37), ("species", ["Corvus corax"]),
-                             ("url", "https://example.com/pack.json")]:
+        for field, value in [
+            ("latitude", 37),
+            ("species", ["Corvus corax"]),
+            ("url", "https://example.com/pack.json"),
+        ]:
             with self.subTest(field=field):
-                self.assertEqual(self.post({"action": "use", "id": "test-pack", field: value})[0], 400)
+                self.assertEqual(
+                    self.post({"action": "use", "id": "test-pack", field: value})[0],
+                    400,
+                )
         self.assertFalse((self.directory / "argv.json").exists())
 
     def test_mirror_get_receives_names_but_cross_site_requests_are_rejected(self):
-        url = self.url.replace('bundles.php', 'bundle-species.php')
+        url = self.url.replace("bundles.php", "bundle-species.php")
         with urllib.request.urlopen(url, timeout=3) as response:
-            self.assertEqual(json.load(response), {
-                'ok': True, 'schema_version': 1, 'species': ['Corvus corax'], 'basis_sha256': 'b' * 64,
-            })
-        for headers in [{'Sec-Fetch-Site': 'cross-site'}, {'Origin': 'https://example.com'}]:
-            with self.subTest(headers=headers), self.assertRaises(urllib.error.HTTPError) as error:
-                urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=3)
+            self.assertEqual(
+                json.load(response),
+                {
+                    "ok": True,
+                    "schema_version": 1,
+                    "species": ["Corvus corax"],
+                    "basis_sha256": "b" * 64,
+                },
+            )
+        for headers in [
+            {"Sec-Fetch-Site": "cross-site"},
+            {"Origin": "https://example.com"},
+        ]:
+            with (
+                self.subTest(headers=headers),
+                self.assertRaises(urllib.error.HTTPError) as error,
+            ):
+                urllib.request.urlopen(
+                    urllib.request.Request(url, headers=headers), timeout=3
+                )
             self.assertEqual(error.exception.code, 403)
 
 

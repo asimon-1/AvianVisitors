@@ -8,11 +8,12 @@ centres and mats them, and pushes the result to the Inky Impression 13.3".
 ``--preview out.png`` writes an approximate 6-ink dither instead, so the
 look can be checked on any machine without the panel.
 """
+
 from __future__ import annotations
 
 import argparse
-import fcntl
 import base64
+import fcntl
 import hashlib
 import inspect
 import io
@@ -36,38 +37,51 @@ PANEL_W, PANEL_H = 1200, 1600  # portrait; the panel itself is 1600x1200
 
 # Approximate Spectra-6 inks, used only for --preview. On hardware the Inky
 # library maps to the panel's real palette.
-SPECTRA6 = [(236, 234, 223), (26, 26, 28), (165, 60, 56),
-            (198, 176, 74), (49, 71, 130), (58, 110, 72)]
+SPECTRA6 = [
+    (236, 234, 223),
+    (26, 26, 28),
+    (165, 60, 56),
+    (198, 176, 74),
+    (49, 71, 130),
+    (58, 110, 72),
+]
 
 DEFAULTS = {
     "base_url": "http://birdnet.local",
-    "species_source": "",   # "" = the recent API; "birdweather" = one station or a ZIP
-    "zip": "",              # BirdWeather ZIP / postal code (use one locator only)
-    "bw_station_id": "",    # public BirdWeather station ID (use instead of zip)
-    "bw_days": 7,           # BirdWeather lookback window, in days
+    "species_source": "",  # "" = the recent API; "birdweather" = one station or a ZIP
+    "zip": "",  # BirdWeather ZIP / postal code (use one locator only)
+    "bw_station_id": "",  # public BirdWeather station ID (use instead of zip)
+    "bw_days": 7,  # BirdWeather lookback window, in days
     "bw_since_midnight": False,  # ZIP mode: only today's dated BirdWeather detections
-    "bw_country": "us",     # geocoder country for the ZIP
+    "bw_country": "us",  # geocoder country for the ZIP
     "hours": 24,
-    "image": "",            # local PNG written by the shooter
-    "image_url": "",        # or a published screenshot URL
-    "shoot": False,         # or capture inline (needs a browser; the 3 A+ and Zero 2 W both handle it)
-    "shoot_title": None, "shoot_subtitle": None,
-    "shoot_headline_px": 42, "shoot_eyebrow_px": 18, "shoot_lowercase": False,
-    "shoot_mat": 0.04, "shoot_small_floor": 0.04, "shoot_count_exp": 0.65,
+    "image": "",  # local PNG written by the shooter
+    "image_url": "",  # or a published screenshot URL
+    "shoot": False,  # or capture inline (needs a browser; the 3 A+ and Zero 2 W both handle it)
+    "shoot_title": None,
+    "shoot_subtitle": None,
+    "shoot_headline_px": 42,
+    "shoot_eyebrow_px": 18,
+    "shoot_lowercase": False,
+    "shoot_mat": 0.04,
+    "shoot_small_floor": 0.04,
+    "shoot_count_exp": 0.65,
     "bird_names": False,
-    "mat": 0.0,             # extra global shrink of the content inside the A5 opening
-    "opening": 0.7071,      # opening height as a panel fraction; 0.7071 preserves A5
-    "zoom": 1.0,            # enlarge the finished layout around the panel centre
-    "rotate": 90,           # 90 or 270 if the frame hangs the other way up
+    "mat": 0.0,  # extra global shrink of the content inside the A5 opening
+    "opening": 0.7071,  # opening height as a panel fraction; 0.7071 preserves A5
+    "zoom": 1.0,  # enlarge the finished layout around the panel centre
+    "rotate": 90,  # 90 or 270 if the frame hangs the other way up
     "saturation": 0.6,
-    "panel": "",            # "el133uf1" forces the 13.3" driver if auto() fails
-    "quiet_start": 0, "quiet_end": 0,    # 0/0 = no quiet hours
+    "panel": "",  # "el133uf1" forces the 13.3" driver if auto() fails
+    "quiet_start": 0,
+    "quiet_end": 0,  # 0/0 = no quiet hours
     "heal_hours": 24,
     "state": "~/.birdframe/state.json",
     "cache": "~/.birdframe",
     "bundle_root": "~/.birdframe/bundles",
-    "timeout": 180,      # seconds; a Zero 2 W needs ~70-120s to shoot the collage
-    "basic_user": None, "basic_pass": None,
+    "timeout": 180,  # seconds; a Zero 2 W needs ~70-120s to shoot the collage
+    "basic_user": None,
+    "basic_pass": None,
 }
 
 
@@ -115,9 +129,12 @@ def birdweather_locator(cfg):
     zip_code = cfg.get("zip")
     has_zip = isinstance(zip_code, str) and bool(zip_code.strip())
     if has_station and has_zip:
-        raise ValueError("BirdWeather config must use either bw_station_id or zip, not both")
+        raise ValueError(
+            "BirdWeather config must use either bw_station_id or zip, not both"
+        )
     if has_station:
         import birdweather
+
         return "station", birdweather.station_id(station)
     if has_zip:
         return "zip", zip_code.strip()
@@ -142,13 +159,15 @@ def fetch_species(cfg, auth=None, drawable=None):
     species_source = "birdweather"."""
     if cfg.get("species_source") == "birdweather":
         import birdweather
+
         kind, value = birdweather_locator(cfg)
         inventory = {} if drawable is None else {"drawable": drawable}
         if cfg.get("bw_since_midnight"):
             if kind != "zip":
                 raise ValueError("bw_since_midnight requires a BirdWeather ZIP")
             return birdweather.species_for_zip_since_midnight(
-                value, country=cfg["bw_country"],
+                value,
+                country=cfg["bw_country"],
                 today=cfg.get("_bw_now") or datetime.now(),
                 **inventory,
             )
@@ -168,7 +187,9 @@ def fetch_species(cfg, auth=None, drawable=None):
 # --- image ------------------------------------------------------------------
 def get_image(src, timeout, auth=None):
     if re.match(r"^https?://", src):
-        req = urllib.request.Request(src, headers={"User-Agent": "AvianVisitors-frame/1.0"})
+        req = urllib.request.Request(
+            src, headers={"User-Agent": "AvianVisitors-frame/1.0"}
+        )
         if auth:
             req.add_header("Authorization", auth)
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -223,12 +244,16 @@ def _region_bbox(img, paper, y0, y1):
 
 def _scale_w(img, target_w):
     s = target_w / img.width
-    return img.resize((max(1, round(img.width * s)), max(1, round(img.height * s))), Image.LANCZOS)
+    return img.resize(
+        (max(1, round(img.width * s)), max(1, round(img.height * s))), Image.LANCZOS
+    )
 
 
 def _scale_h(img, target_h):
     s = target_h / img.height
-    return img.resize((max(1, round(img.width * s)), max(1, round(img.height * s))), Image.LANCZOS)
+    return img.resize(
+        (max(1, round(img.width * s)), max(1, round(img.height * s))), Image.LANCZOS
+    )
 
 
 def _centroid_x(img, paper):
@@ -261,7 +286,9 @@ def mat_and_center(img, mat, opening):
     for y in range(top, bot):
         if levels[y] <= 2:
             run += 1
-            if run >= 60:  # split below the headline; a 60px band clears the ~30px eyebrow/headline gap so the title stays whole
+            if (
+                run >= 60
+            ):  # split below the headline; a 60px band clears the ~30px eyebrow/headline gap so the title stays whole
                 cy = y
                 while cy < bot and levels[cy] <= 2:
                     cy += 1
@@ -282,8 +309,12 @@ def mat_and_center(img, mat, opening):
     # title stays a consistent size whether the collage is tall or compact
     # instead of ballooning when the collage happens to be short.
     coll = img.crop(cb)
-    cs = min(box_w * COLLAGE_FRAC / coll.width, (box_h - title.height - gap) / coll.height)
-    collage = coll.resize((max(1, round(coll.width * cs)), max(1, round(coll.height * cs))), Image.LANCZOS)
+    cs = min(
+        box_w * COLLAGE_FRAC / coll.width, (box_h - title.height - gap) / coll.height
+    )
+    collage = coll.resize(
+        (max(1, round(coll.width * cs)), max(1, round(coll.height * cs))), Image.LANCZOS
+    )
     ccx = _centroid_x(collage, paper)  # centre the collage by ink weight, not bbox
     half = max(ccx, collage.width - ccx)
     # A wildly off-centre collage can push the centroid-mirrored width (2*half)
@@ -291,7 +322,10 @@ def mat_and_center(img, mat, opening):
     # so nothing spills under the physical mat.
     if 2 * half > box_w:
         s = box_w / (2 * half)
-        collage = collage.resize((max(1, round(collage.width * s)), max(1, round(collage.height * s))), Image.LANCZOS)
+        collage = collage.resize(
+            (max(1, round(collage.width * s)), max(1, round(collage.height * s))),
+            Image.LANCZOS,
+        )
         ccx = round(ccx * s)
         half = max(ccx, collage.width - ccx)
     cw = round(max(title.width, 2 * half))
@@ -304,7 +338,11 @@ def mat_and_center(img, mat, opening):
 
 
 def zoom_panel(img, zoom):
-    if isinstance(zoom, bool) or not isinstance(zoom, (int, float)) or not 1 <= zoom <= 2:
+    if (
+        isinstance(zoom, bool)
+        or not isinstance(zoom, (int, float))
+        or not 1 <= zoom <= 2
+    ):
         raise ValueError("zoom must be between 1 and 2")
     if zoom == 1:
         return img
@@ -318,17 +356,24 @@ def zoom_panel(img, zoom):
 def quantize_spectra6(img):
     pal = Image.new("P", (1, 1))
     flat = [c for ink in SPECTRA6 for c in ink]
-    flat += list(SPECTRA6[0]) * ((768 - len(flat)) // 3)  # pad the 256-entry palette with paper
+    flat += list(SPECTRA6[0]) * (
+        (768 - len(flat)) // 3
+    )  # pad the 256-entry palette with paper
     pal.putpalette(flat[:768])
-    return img.convert("RGB").quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG).convert("RGB")
+    return (
+        img.convert("RGB")
+        .quantize(palette=pal, dither=Image.Dither.FLOYDSTEINBERG)
+        .convert("RGB")
+    )
 
 
 def _draw_mat_box(img, opening):
     """Dev aid: outline the configured mat opening."""
     ow, oh = opening_size(opening)
     x0, y0 = round((PANEL_W - ow) / 2), round((PANEL_H - oh) / 2)
-    ImageDraw.Draw(img).rectangle((x0, y0, PANEL_W - x0 - 1, PANEL_H - y0 - 1),
-                                  outline=(170, 60, 56), width=2)
+    ImageDraw.Draw(img).rectangle(
+        (x0, y0, PANEL_W - x0 - 1, PANEL_H - y0 - 1), outline=(170, 60, 56), width=2
+    )
 
 
 # --- hardware ---------------------------------------------------------------
@@ -340,14 +385,20 @@ def push_panel(img, rotate, saturation, panel=""):
         rotate = 90
     if panel == "el133uf1":
         from inky.inky_el133uf1 import Inky
+
         dev = Inky(resolution=(1600, 1200))
     else:
         from inky.auto import auto
+
         dev = auto()
     buf = img.rotate(rotate, expand=True)
     if buf.size != (dev.width, dev.height):
         buf = buf.resize((dev.width, dev.height), Image.LANCZOS)
-    kw = {"saturation": saturation} if "saturation" in inspect.signature(dev.set_image).parameters else {}
+    kw = (
+        {"saturation": saturation}
+        if "saturation" in inspect.signature(dev.set_image).parameters
+        else {}
+    )
     dev.set_image(buf, **kw)
     dev.show()
 
@@ -382,9 +433,13 @@ def in_quiet_hours(cfg, hour):
 def frame_url(url, bird_names):
     """Set the frame's label preference without disturbing other URL state."""
     import urllib.parse
+
     parts = urllib.parse.urlsplit(url)
-    query = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-             if k != "labels"]
+    query = [
+        (k, v)
+        for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+        if k != "labels"
+    ]
     query.append(("labels", "1" if bird_names else "0"))
     return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
 
@@ -403,6 +458,7 @@ def obtain_image(cfg, species=None, bundle=None, *, capture=None):
     )
     if cfg.get("species_source") == "birdweather":
         from shoot import shoot_birdweather
+
         if species is None:  # gate skipped (--no-signature): fetch the list to render
             species = fetch_species(
                 cfg,
@@ -411,20 +467,41 @@ def obtain_image(cfg, species=None, bundle=None, *, capture=None):
             )
         out = os.path.join(os.path.expanduser(cfg["cache"]), "frame.png")
         os.makedirs(os.path.dirname(out), exist_ok=True)
-        shoot_birdweather(out, species, title=cfg["shoot_title"], subtitle=cfg["shoot_subtitle"],
-                          timeout_ms=cfg["timeout"] * 1000, bird_names=cfg["bird_names"],
-                          capture=capture, **bundle_options)
+        shoot_birdweather(
+            out,
+            species,
+            title=cfg["shoot_title"],
+            subtitle=cfg["shoot_subtitle"],
+            timeout_ms=cfg["timeout"] * 1000,
+            bird_names=cfg["bird_names"],
+            capture=capture,
+            **bundle_options,
+        )
         return Image.open(out).convert("RGB")
     if cfg["shoot"]:
         from shoot import shoot
+
         out = os.path.join(os.path.expanduser(cfg["cache"]), "shot.png")
         os.makedirs(os.path.dirname(out), exist_ok=True)
-        shoot(cfg["base_url"], out, title=cfg["shoot_title"], subtitle=cfg["shoot_subtitle"],
-              headline_px=cfg["shoot_headline_px"], eyebrow_px=cfg["shoot_eyebrow_px"],
-              lowercase=cfg["shoot_lowercase"], mat=cfg["shoot_mat"],
-              small_floor=cfg["shoot_small_floor"], count_exp=cfg["shoot_count_exp"], timeout_ms=cfg["timeout"] * 1000,
-              user=cfg["basic_user"], password=cfg["basic_pass"], window_hours=cfg["hours"],
-              bird_names=cfg["bird_names"], capture=capture, **bundle_options)
+        shoot(
+            cfg["base_url"],
+            out,
+            title=cfg["shoot_title"],
+            subtitle=cfg["shoot_subtitle"],
+            headline_px=cfg["shoot_headline_px"],
+            eyebrow_px=cfg["shoot_eyebrow_px"],
+            lowercase=cfg["shoot_lowercase"],
+            mat=cfg["shoot_mat"],
+            small_floor=cfg["shoot_small_floor"],
+            count_exp=cfg["shoot_count_exp"],
+            timeout_ms=cfg["timeout"] * 1000,
+            user=cfg["basic_user"],
+            password=cfg["basic_pass"],
+            window_hours=cfg["hours"],
+            bird_names=cfg["bird_names"],
+            capture=capture,
+            **bundle_options,
+        )
         return Image.open(out).convert("RGB")
     if bundle is not None:
         raise ValueError(
@@ -448,8 +525,10 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         cfg = {**cfg, "_bw_now": datetime.fromtimestamp(now)}
     date_scope = ""
     title = cfg.get("shoot_title")
-    if isinstance(title, str) and "{date}" in title and (
-        cfg["shoot"] or cfg.get("species_source") == "birdweather"
+    if (
+        isinstance(title, str)
+        and "{date}" in title
+        and (cfg["shoot"] or cfg.get("species_source") == "birdweather")
     ):
         today = datetime.fromtimestamp(now)
         date_label = f"{today:%B} {today.day}, {today:%Y}"
@@ -460,6 +539,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     species = None
     try:
         from bundle_runtime import active_bundle
+
         bundle = active_bundle(cfg.get("bundle_root"))
     except Exception as error:
         print(f"active bundle validation failed: {error}", file=sys.stderr)
@@ -471,13 +551,23 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
                 _auth(cfg),
                 drawable=None if bundle is None else bundle.drawable_slugs,
             )
-            scope = birdweather_signature_scope(cfg) if cfg.get("species_source") == "birdweather" else ""
+            scope = (
+                birdweather_signature_scope(cfg)
+                if cfg.get("species_source") == "birdweather"
+                else ""
+            )
             if date_scope:
                 scope += f"|{date_scope}"
             sig = signature(species, scope)
             if bundle is not None:
                 sig = hashlib.sha256(
-                    (sig + ":" + bundle.reference.get("selection_revision", bundle.reference["revision"])).encode()
+                    (
+                        sig
+                        + ":"
+                        + bundle.reference.get(
+                            "selection_revision", bundle.reference["revision"]
+                        )
+                    ).encode()
                 ).hexdigest()[:16]
         except Exception as e:
             print(f"signature fetch failed: {e}", file=sys.stderr)  # treat as no change
@@ -496,13 +586,23 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         capture = {}
         img = fit_panel(obtain_image(cfg, species, bundle, capture=capture))
         if "species" in capture:
-            scope = birdweather_signature_scope(cfg) if cfg.get("species_source") == "birdweather" else ""
+            scope = (
+                birdweather_signature_scope(cfg)
+                if cfg.get("species_source") == "birdweather"
+                else ""
+            )
             if date_scope:
                 scope += f"|{date_scope}"
             sig = signature(capture["species"], scope)
             if bundle is not None:
                 sig = hashlib.sha256(
-                    (sig + ":" + bundle.reference.get("selection_revision", bundle.reference["revision"])).encode()
+                    (
+                        sig
+                        + ":"
+                        + bundle.reference.get(
+                            "selection_revision", bundle.reference["revision"]
+                        )
+                    ).encode()
                 ).hexdigest()[:16]
     except Exception as e:
         print(f"could not get image: {e}", file=sys.stderr)  # keep last panel image
@@ -535,7 +635,9 @@ def load_config(path):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Push the collage screenshot to the Inky panel.")
+    ap = argparse.ArgumentParser(
+        description="Push the collage screenshot to the Inky panel."
+    )
     ap.add_argument("--config")
     ap.add_argument("--base-url")
     ap.add_argument("--image")
@@ -544,7 +646,11 @@ def main():
     ap.add_argument("--rotate", type=int)
     ap.add_argument("--force", action="store_true", help="refresh even if unchanged")
     ap.add_argument("--no-signature", action="store_true", help="skip change detection")
-    ap.add_argument("--mat-box", action="store_true", help="dev: outline the mat window on the preview")
+    ap.add_argument(
+        "--mat-box",
+        action="store_true",
+        help="dev: outline the mat window on the preview",
+    )
     ap.add_argument("--wait-lock", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
 

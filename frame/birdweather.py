@@ -8,6 +8,7 @@ to species the collage can actually draw, read from the slug list bundled in
 apt.js, so no network call and it tracks whatever illustrations the repo ships.
 BirdWeather's public GraphQL needs no key.
 """
+
 from __future__ import annotations
 
 import json
@@ -22,7 +23,9 @@ from datetime import datetime
 BIRDWEATHER = "https://app.birdweather.com/graphql"
 GEOCODER = "https://api.zippopotam.us"
 EBIRD = "https://api.ebird.org/v2/data/obs/geo/recent"
-APT_JS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "avian", "frontend", "apt.js")
+APT_JS = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "avian", "frontend", "apt.js"
+)
 
 _drawable = None
 _GEO_CACHE = os.path.expanduser("~/.birdframe/geocode.json")
@@ -39,7 +42,10 @@ def _graphql(query, timeout, variables=None, strict=False):
     req = urllib.request.Request(
         BIRDWEATHER,
         data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json", "User-Agent": "AvianVisitors-frame/1.0"},
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "AvianVisitors-frame/1.0",
+        },
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -78,7 +84,11 @@ def station_id(value):
 
 
 def _bounded_int(value, name, low, high):
-    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, int)
+        or not low <= value <= high
+    ):
         raise ValueError(f"{name} must be from {low} through {high}")
     return value
 
@@ -98,12 +108,22 @@ def station_location(value, timeout=20):
             raise ValueError("station identity mismatch")
         coords = station["coords"]
         latitude, longitude = coords["lat"], coords["lon"]
-        if any(isinstance(item, bool) or not isinstance(item, (int, float)) or not math.isfinite(item)
-               for item in (latitude, longitude)) or not -90 <= latitude <= 90 or not -180 <= longitude <= 180:
+        if (
+            any(
+                isinstance(item, bool)
+                or not isinstance(item, (int, float))
+                or not math.isfinite(item)
+                for item in (latitude, longitude)
+            )
+            or not -90 <= latitude <= 90
+            or not -180 <= longitude <= 180
+        ):
             raise ValueError("station coordinates invalid")
         return float(latitude), float(longitude)
     except (KeyError, TypeError, ValueError) as error:
-        raise BirdWeatherError("BirdWeather did not return this station's location") from error
+        raise BirdWeatherError(
+            "BirdWeather did not return this station's location"
+        ) from error
 
 
 def geocode(zip_code, country="us", timeout=20):
@@ -119,7 +139,9 @@ def geocode(zip_code, country="us", timeout=20):
         if isinstance(loaded, dict):
             store = loaded
             hit = store.get(key)
-            if isinstance(hit, list) and len(hit) == 2:  # shape-guard a hand-edited / stale entry
+            if (
+                isinstance(hit, list) and len(hit) == 2
+            ):  # shape-guard a hand-edited / stale entry
                 return float(hit[0]), float(hit[1])
     except Exception:
         store = {}
@@ -152,8 +174,8 @@ def top_species(lat, lon, miles, days=7, limit=60, timeout=20):
     (ne_lat, ne_lon), (sw_lat, sw_lon) = bbox(lat, lon, miles)
     query = (
         '{ topSpecies(period: {count: %d, unit: "day"}, '
-        'ne: {lat: %f, lon: %f}, sw: {lat: %f, lon: %f}, limit: %d) '
-        '{ count species { commonName scientificName } } }'
+        "ne: {lat: %f, lon: %f}, sw: {lat: %f, lon: %f}, limit: %d) "
+        "{ count species { commonName scientificName } } }"
         % (days, ne_lat, ne_lon, sw_lat, sw_lon, limit)
     )
     rows = (_graphql(query, timeout).get("data") or {}).get("topSpecies") or []
@@ -162,7 +184,13 @@ def top_species(lat, lon, miles, days=7, limit=60, timeout=20):
         sp = row.get("species") or {}
         sci = sp.get("scientificName")
         if sci:
-            out.append({"sci": sci, "com": sp.get("commonName") or sci, "n": row.get("count") or 1})
+            out.append(
+                {
+                    "sci": sci,
+                    "com": sp.get("commonName") or sci,
+                    "n": row.get("count") or 1,
+                }
+            )
     return out
 
 
@@ -184,12 +212,17 @@ query FrameStation($stationId: ID!, $stationIds: [ID!]!, $period: InputDuration!
   }
 }
 """.strip()
-    payload = _graphql(query, timeout, variables={
-        "stationId": sid,
-        "stationIds": [sid],
-        "period": {"count": days, "unit": "day"},
-        "limit": limit,
-    }, strict=True)
+    payload = _graphql(
+        query,
+        timeout,
+        variables={
+            "stationId": sid,
+            "stationIds": [sid],
+            "period": {"count": days, "unit": "day"},
+            "limit": limit,
+        },
+        strict=True,
+    )
     data = payload["data"]
     station = data.get("station")
     if not isinstance(station, dict):
@@ -210,8 +243,12 @@ query FrameStation($stationId: ID!, $stationIds: [ID!]!, $period: InputDuration!
             raise BirdWeatherError("BirdWeather returned an invalid species row")
         sp = row.get("species")
         count = row.get("count")
-        if (not isinstance(sp, dict) or isinstance(count, bool)
-                or not isinstance(count, int) or count < 1):
+        if (
+            not isinstance(sp, dict)
+            or isinstance(count, bool)
+            or not isinstance(count, int)
+            or count < 1
+        ):
             raise BirdWeatherError("BirdWeather returned an invalid species row")
         sci = sp.get("scientificName")
         com = sp.get("commonName")
@@ -239,9 +276,15 @@ def nearest_stations(lat, lon, n=3, boxes=(50, 150, 400), timeout=20):
     nodes = []
     for miles in boxes:
         (ne_lat, ne_lon), (sw_lat, sw_lon) = bbox(lat, lon, miles)
-        query = ('{ stations(ne: {lat: %f, lon: %f}, sw: {lat: %f, lon: %f}, first: 200) '
-                 '{ nodes { id coords { lat lon } } } }' % (ne_lat, ne_lon, sw_lat, sw_lon))
-        nodes = (((_graphql(query, timeout).get("data") or {}).get("stations") or {}).get("nodes")) or []
+        query = (
+            "{ stations(ne: {lat: %f, lon: %f}, sw: {lat: %f, lon: %f}, first: 200) "
+            "{ nodes { id coords { lat lon } } } }" % (ne_lat, ne_lon, sw_lat, sw_lon)
+        )
+        nodes = (
+            ((_graphql(query, timeout).get("data") or {}).get("stations") or {}).get(
+                "nodes"
+            )
+        ) or []
         if len(nodes) >= n:
             break
     out = []
@@ -260,16 +303,25 @@ def triangulate(lat, lon, n=3, days=7, timeout=20):
     weighted = {}
     for miles, sid in nearest_stations(lat, lon, n, timeout=timeout):
         weight = 1.0 / max(miles, 1.0)
-        query = ('{ topSpecies(stationIds: [%s], period: {count: %d, unit: "day"}, limit: 40) '
-                 '{ count species { commonName scientificName } } }' % (sid, days))
-        for row in (((_graphql(query, timeout).get("data") or {}).get("topSpecies")) or []):
+        query = (
+            '{ topSpecies(stationIds: [%s], period: {count: %d, unit: "day"}, limit: 40) '
+            "{ count species { commonName scientificName } } }" % (sid, days)
+        )
+        for row in (
+            (_graphql(query, timeout).get("data") or {}).get("topSpecies")
+        ) or []:
             sp = row.get("species") or {}
             sci = sp.get("scientificName")
             if not sci:
                 continue
-            entry = weighted.setdefault(sci, {"com": sp.get("commonName") or sci, "score": 0.0})
+            entry = weighted.setdefault(
+                sci, {"com": sp.get("commonName") or sci, "score": 0.0}
+            )
             entry["score"] += (row.get("count") or 0) * weight
-    out = [{"sci": sci, "com": e["com"], "n": max(1, round(e["score"]))} for sci, e in weighted.items()]
+    out = [
+        {"sci": sci, "com": e["com"], "n": max(1, round(e["score"]))}
+        for sci, e in weighted.items()
+    ]
     out.sort(key=lambda s: -s["n"])
     return out
 
@@ -281,25 +333,35 @@ def _private_ebird_key():
     try:
         parent = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         descriptor = os.open(
-            "ebird-api-key", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+            "ebird-api-key",
+            os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
             dir_fd=parent,
         )
         info = os.fstat(parent)
         if info.st_uid != os.geteuid() or info.st_mode & 0o022:
             raise BirdWeatherError("the private eBird credential directory is unsafe")
         info = os.fstat(descriptor)
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
-                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1
-                or not 1 <= info.st_size <= 4096):
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_nlink != 1
+            or not 1 <= info.st_size <= 4096
+        ):
             raise BirdWeatherError("the private eBird credential is unsafe")
         raw = os.read(descriptor, 4097)
-        if len(raw) != info.st_size or re.fullmatch(rb"[A-Za-z0-9]{1,4095}\n?", raw) is None:
+        if (
+            len(raw) != info.st_size
+            or re.fullmatch(rb"[A-Za-z0-9]{1,4095}\n?", raw) is None
+        ):
             raise BirdWeatherError("the private eBird credential is invalid")
         return raw.removesuffix(b"\n").decode("ascii")
     except FileNotFoundError:
         return None
     except OSError as error:
-        raise BirdWeatherError("the private eBird credential is unavailable or unsafe") from error
+        raise BirdWeatherError(
+            "the private eBird credential is unavailable or unsafe"
+        ) from error
     finally:
         if descriptor is not None:
             os.close(descriptor)
@@ -315,7 +377,9 @@ def ebird_nearby(lat, lon, days=14, key=None, timeout=20):
     if not key:
         return []
     url = f"{EBIRD}?lat={lat:.4f}&lng={lon:.4f}&dist=50&back={min(days, 30)}"
-    req = urllib.request.Request(url, headers={"X-eBirdApiToken": key, "User-Agent": "AvianVisitors-frame/1.0"})
+    req = urllib.request.Request(
+        url, headers={"X-eBirdApiToken": key, "User-Agent": "AvianVisitors-frame/1.0"}
+    )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             observations = json.loads(r.read(5_000_000))
@@ -353,18 +417,27 @@ def drawable_slugs(apt_js=APT_JS):
             pass
         if not keys:
             with open(apt_js, encoding="utf-8") as f:
-                block = re.search(r"var DIMS = (\{.*?\});", f.read(), re.S)
+                block = re.search(r"var DIMS = (\{.*?\});", f.read(), re.DOTALL)
             keys = re.findall(r'"([a-z0-9-]+)"\s*:', block.group(1)) if block else []
         if not keys:
             raise RuntimeError(
                 "no drawable species table: neither dims.json nor an inline "
-                "DIMS block; refusing to filter every bird into an empty nest")
+                "DIMS block; refusing to filter every bird into an empty nest"
+            )
         _drawable = {re.sub(r"-2$", "", k) for k in keys}
     return _drawable
 
 
-def species_for_zip(zip_code, country="us", target=10, days=7, radii=(15, 30, 50),
-                    apt_js=APT_JS, timeout=20, drawable=None):
+def species_for_zip(
+    zip_code,
+    country="us",
+    target=10,
+    days=7,
+    radii=(15, 30, 50),
+    apt_js=APT_JS,
+    timeout=20,
+    drawable=None,
+):
     """Geocode the ZIP, pull BirdWeather top species, and grow the search radius
     only until `target` drawable species are found, so it stays as local as the
     data allows. Returns the top `target` by detection count, or fewer where
@@ -374,18 +447,29 @@ def species_for_zip(zip_code, country="us", target=10, days=7, radii=(15, 30, 50
     have = drawable_slugs(apt_js) if drawable is None else frozenset(drawable)
     found = []
     for miles in radii:
-        found = [s for s in top_species(lat, lon, miles, days, 60, timeout)
-                 if slugify(s["sci"]) in have]
+        found = [
+            s
+            for s in top_species(lat, lon, miles, days, 60, timeout)
+            if slugify(s["sci"]) in have
+        ]
         if len(found) >= target:
             break
     if len(found) < target:
         # box too sparse: estimate from the nearest stations so remote ZIPs still fill
-        tri = [s for s in triangulate(lat, lon, 3, days, timeout) if slugify(s["sci"]) in have]
+        tri = [
+            s
+            for s in triangulate(lat, lon, 3, days, timeout)
+            if slugify(s["sci"]) in have
+        ]
         if len(tri) > len(found):
             found = tri
     if len(found) < target:
         # no station in range at all: fall back to eBird sightings, if a key is set
-        eb = [s for s in ebird_nearby(lat, lon, days * 2, timeout=timeout) if slugify(s["sci"]) in have]
+        eb = [
+            s
+            for s in ebird_nearby(lat, lon, days * 2, timeout=timeout)
+            if slugify(s["sci"]) in have
+        ]
         if len(eb) > len(found):
             found = eb
     found.sort(key=lambda s: -(s["n"] or 0))
@@ -397,7 +481,8 @@ def _today_counts(lat, lon, miles, today, timeout):
     (ne_lat, ne_lon), (sw_lat, sw_lon) = bbox(lat, lon, miles)
     midnight = today.replace(hour=0, minute=0, second=0, microsecond=0)
     hours = max(1, int((today.timestamp() - midnight.timestamp()) // 3600) + 2)
-    query = """
+    query = (
+        """
 query FrameToday($after: String, $period: InputDuration!) {
   detections(ne: {lat: %f, lon: %f}, sw: {lat: %f, lon: %f},
              period: $period, first: 200, after: $after) {
@@ -405,16 +490,26 @@ query FrameToday($after: String, $period: InputDuration!) {
     pageInfo { hasNextPage endCursor }
   }
 }
-""".strip() % (ne_lat, ne_lon, sw_lat, sw_lon)
+""".strip()
+        % (ne_lat, ne_lon, sw_lat, sw_lon)
+    )
     found = {}
     cursor = None
     seen_cursors = set()
     while True:
-        payload = _graphql(query, timeout, variables={
-            "after": cursor, "period": {"count": hours, "unit": "hour"},
-        }, strict=True)
+        payload = _graphql(
+            query,
+            timeout,
+            variables={
+                "after": cursor,
+                "period": {"count": hours, "unit": "hour"},
+            },
+            strict=True,
+        )
         connection = payload["data"].get("detections")
-        if not isinstance(connection, dict) or not isinstance(connection.get("nodes"), list):
+        if not isinstance(connection, dict) or not isinstance(
+            connection.get("nodes"), list
+        ):
             raise BirdWeatherError("BirdWeather returned an invalid detection list")
         page = connection.get("pageInfo")
         if not isinstance(page, dict) or not isinstance(page.get("hasNextPage"), bool):
@@ -423,60 +518,97 @@ query FrameToday($after: String, $period: InputDuration!) {
             if not isinstance(row, dict) or not isinstance(row.get("timestamp"), str):
                 raise BirdWeatherError("BirdWeather returned an invalid detection")
             sp = row.get("species")
-            if not isinstance(sp, dict) or not isinstance(sp.get("scientificName"), str) or not sp["scientificName"].strip():
-                raise BirdWeatherError("BirdWeather returned an invalid detection species")
+            if (
+                not isinstance(sp, dict)
+                or not isinstance(sp.get("scientificName"), str)
+                or not sp["scientificName"].strip()
+            ):
+                raise BirdWeatherError(
+                    "BirdWeather returned an invalid detection species"
+                )
             try:
                 when = datetime.fromisoformat(row["timestamp"])
             except ValueError as exc:
-                raise BirdWeatherError("BirdWeather returned an invalid detection time") from exc
+                raise BirdWeatherError(
+                    "BirdWeather returned an invalid detection time"
+                ) from exc
             if when.tzinfo is None:
-                raise BirdWeatherError("BirdWeather returned a detection without a timezone")
+                raise BirdWeatherError(
+                    "BirdWeather returned a detection without a timezone"
+                )
             if when.astimezone().date() != today.date():
                 continue
             sci = sp["scientificName"]
             com = sp.get("commonName") or sci
             if not isinstance(com, str):
-                raise BirdWeatherError("BirdWeather returned an invalid detection species name")
+                raise BirdWeatherError(
+                    "BirdWeather returned an invalid detection species name"
+                )
             item = found.setdefault(sci, {"sci": sci, "com": com, "n": 0})
             item["n"] += 1
         if not page["hasNextPage"]:
             break
         next_cursor = page.get("endCursor")
-        if not isinstance(next_cursor, str) or not next_cursor or next_cursor in seen_cursors:
+        if (
+            not isinstance(next_cursor, str)
+            or not next_cursor
+            or next_cursor in seen_cursors
+        ):
             raise BirdWeatherError("BirdWeather detection pagination did not advance")
         seen_cursors.add(next_cursor)
         cursor = next_cursor
     return sorted(found.values(), key=lambda item: -item["n"])
 
 
-def species_for_zip_since_midnight(zip_code, country="us", target=10,
-                                   radii=(15, 30, 50), apt_js=APT_JS,
-                                   timeout=20, drawable=None, today=None):
+def species_for_zip_since_midnight(
+    zip_code,
+    country="us",
+    target=10,
+    radii=(15, 30, 50),
+    apt_js=APT_JS,
+    timeout=20,
+    drawable=None,
+    today=None,
+):
     """Drawable BirdWeather detections dated today near a ZIP, with no older fallback."""
     today = today or datetime.now()
     lat, lon = geocode(zip_code, country, timeout)
     have = drawable_slugs(apt_js) if drawable is None else frozenset(drawable)
     found = []
     for miles in radii:
-        found = [s for s in _today_counts(lat, lon, miles, today, timeout)
-                 if slugify(s["sci"]) in have]
+        found = [
+            s
+            for s in _today_counts(lat, lon, miles, today, timeout)
+            if slugify(s["sci"]) in have
+        ]
         if len(found) >= target:
             break
     return found[:target]
 
 
-def species_for_station(value, target=10, days=7, apt_js=APT_JS, timeout=20,
-                        drawable=None):
+def species_for_station(
+    value, target=10, days=7, apt_js=APT_JS, timeout=20, drawable=None
+):
     """Top drawable birds heard by exactly one public BirdWeather station."""
     target = _bounded_int(target, "target", 1, 60)
     drawable = drawable_slugs(apt_js) if drawable is None else frozenset(drawable)
-    found = [s for s in top_species_for_station(value, days, max(60, target), timeout)
-             if slugify(s["sci"]) in drawable]
+    found = [
+        s
+        for s in top_species_for_station(value, days, max(60, target), timeout)
+        if slugify(s["sci"]) in drawable
+    ]
     return found[:target]
 
 
-def coverage_for_zip(zip_code, country="us", sample=15, days=7, radii=(15, 30, 50),
-                     apt_js=APT_JS, timeout=20):
+def coverage_for_zip(
+    zip_code,
+    country="us",
+    sample=15,
+    days=7,
+    radii=(15, 30, 50),
+    apt_js=APT_JS,
+    timeout=20,
+):
     """Split the ZIP's most-detected birds by whether the repo can draw them.
 
     Same gather as species_for_zip (grow the radius, then triangulate / eBird
@@ -523,25 +655,43 @@ def coverage_for_station(value, sample=15, days=7, apt_js=APT_JS, timeout=20):
 if __name__ == "__main__":
     import argparse
     import sys
-    ap = argparse.ArgumentParser(description="BirdWeather top species for a ZIP or station.")
+
+    ap = argparse.ArgumentParser(
+        description="BirdWeather top species for a ZIP or station."
+    )
     ap.add_argument("zip", nargs="?")
-    ap.add_argument("--station-id", help="Public numeric ID at the end of a BirdWeather station URL.")
+    ap.add_argument(
+        "--station-id",
+        help="Public numeric ID at the end of a BirdWeather station URL.",
+    )
     ap.add_argument("--country", default="us")
     ap.add_argument("--target", type=int, default=10)
     ap.add_argument("--days", type=int, default=7)
-    ap.add_argument("--missing", action="store_true",
-                    help="Print the source's top birds the repo can't draw yet "
-                         "as Sci|Com lines (feed to pregen.py --stdin); summary to stderr.")
-    ap.add_argument("--sample", type=int, default=15,
-                    help="How many of the source's top birds to weigh for --missing (default 15).")
-    ap.add_argument("--check-station", action="store_true",
-                    help="Validate one --station-id without requiring any detections.")
+    ap.add_argument(
+        "--missing",
+        action="store_true",
+        help="Print the source's top birds the repo can't draw yet "
+        "as Sci|Com lines (feed to pregen.py --stdin); summary to stderr.",
+    )
+    ap.add_argument(
+        "--sample",
+        type=int,
+        default=15,
+        help="How many of the source's top birds to weigh for --missing (default 15).",
+    )
+    ap.add_argument(
+        "--check-station",
+        action="store_true",
+        help="Validate one --station-id without requiring any detections.",
+    )
     a = ap.parse_args()
     if bool(a.zip) == bool(a.station_id):
         ap.error("provide exactly one ZIP or --station-id")
     if a.check_station:
         if not a.station_id or a.missing:
-            ap.error("--check-station requires --station-id and cannot be combined with --missing")
+            ap.error(
+                "--check-station requires --station-id and cannot be combined with --missing"
+            )
         try:
             top_species_for_station(a.station_id, a.days, 1)
         except (ValueError, BirdWeatherError) as e:
@@ -560,15 +710,18 @@ if __name__ == "__main__":
             print(f"coverage lookup failed: {e}", file=sys.stderr)
             sys.exit(0)
         for s in missing:
-            print(f'{s["sci"]}|{s["com"]}')
+            print(f"{s['sci']}|{s['com']}")
         total = len(have) + len(missing)
         where = f"station {station_id(a.station_id)}" if a.station_id else f"{a.zip}"
-        print(f"{len(have)} of the top {total} birds for {where} are bundled; "
-              f"{len(missing)} are not.", file=sys.stderr)
+        print(
+            f"{len(have)} of the top {total} birds for {where} are bundled; "
+            f"{len(missing)} are not.",
+            file=sys.stderr,
+        )
     else:
         if a.station_id:
             species = species_for_station(a.station_id, a.target, a.days)
         else:
             species = species_for_zip(a.zip, a.country, a.target, a.days)
         for s in species:
-            print(f'{s["n"]:>8}  {s["com"]}  ({s["sci"]})')
+            print(f"{s['n']:>8}  {s['com']}  ({s['sci']})")

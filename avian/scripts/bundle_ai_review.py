@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run bounded, advisory visual QA over every illustration in a bird bundle."""
+
 from __future__ import annotations
 
 import argparse
@@ -18,9 +19,8 @@ from pathlib import Path
 
 import bundle_canonical
 import bundle_http
-import bundle_validation_contract
 import bundle_validate
-
+import bundle_validation_contract
 
 ENDPOINT = "https://api.openai.com/v1/responses"
 DEFAULT_MODEL = "gpt-5.6-luna"
@@ -45,12 +45,8 @@ DEFAULT_WORKERS = 4
 MAX_WORKERS = 8
 MAX_SCIENTIFIC_NAME_CHARS = 163
 MAX_ILLUSTRATION_PATH_CHARS = 183
-ILLUSTRATION_FILE = re.compile(
-    r"^illustrations/[a-z0-9]+(?:-[a-z0-9]+)*(?:-2)?\.png$"
-)
-SCIENTIFIC_NAME = re.compile(
-    r"^[A-Z][A-Za-z-]{1,39}(?: [a-z][A-Za-z-]{1,39}){1,3}$"
-)
+ILLUSTRATION_FILE = re.compile(r"^illustrations/[a-z0-9]+(?:-[a-z0-9]+)*(?:-2)?\.png$")
+SCIENTIFIC_NAME = re.compile(r"^[A-Z][A-Za-z-]{1,39}(?: [a-z][A-Za-z-]{1,39}){1,3}$")
 FLAG_CODES = {
     "not_bird",
     "bird_uncertain",
@@ -69,8 +65,7 @@ FLAG_CODES = {
 def clean_text(value: object, limit: int = MAX_REASON) -> str:
     text = " ".join(str(value or "").split())
     return "".join(
-        char for char in text
-        if char >= " " and ord(char) != 0x7F and char not in "<>"
+        char for char in text if char >= " " and ord(char) != 0x7F and char not in "<>"
     )[:limit]
 
 
@@ -96,7 +91,11 @@ def checked_scientific_name(value: object) -> str:
 
 def presentation_jpeg(data: bytes) -> None:
     """Check only the sanitizer-bound JPEG envelope; never decode it here."""
-    if len(data) < 4 or not data.startswith(b"\xff\xd8\xff") or not data.endswith(b"\xff\xd9"):
+    if (
+        len(data) < 4
+        or not data.startswith(b"\xff\xd8\xff")
+        or not data.endswith(b"\xff\xd9")
+    ):
         raise RuntimeError("canonical presentation JPEG framing is invalid")
 
 
@@ -138,39 +137,52 @@ def response_text(payload: dict) -> str:
 
 
 def request_structured(
-    content: list[dict], schema_name: str, schema: dict, api_key: str, model: str, max_tokens: int,
+    content: list[dict],
+    schema_name: str,
+    schema: dict,
+    api_key: str,
+    model: str,
+    max_tokens: int,
     developer_prompt: str,
 ) -> dict:
-    body = json.dumps({
-        "model": model,
-        "store": False,
-        "reasoning": {"effort": "none"},
-        "max_output_tokens": max_tokens,
-        "text": {
-            "verbosity": "low",
-            "format": {
-                "type": "json_schema",
-                "name": schema_name,
-                "strict": True,
-                "schema": schema,
+    body = json.dumps(
+        {
+            "model": model,
+            "store": False,
+            "reasoning": {"effort": "none"},
+            "max_output_tokens": max_tokens,
+            "text": {
+                "verbosity": "low",
+                "format": {
+                    "type": "json_schema",
+                    "name": schema_name,
+                    "strict": True,
+                    "schema": schema,
+                },
             },
+            "input": [
+                {
+                    "role": "developer",
+                    "content": [{"type": "input_text", "text": developer_prompt}],
+                },
+                {"role": "user", "content": content},
+            ],
         },
-        "input": [
-            {
-                "role": "developer",
-                "content": [{"type": "input_text", "text": developer_prompt}],
-            },
-            {"role": "user", "content": content},
-        ],
-    }, separators=(",", ":")).encode("utf-8")
+        separators=(",", ":"),
+    ).encode("utf-8")
     if len(body) > MAX_REQUEST_BODY_BYTES:
         raise RuntimeError("AI advisory request exceeds its byte limit")
-    request = urllib.request.Request(ENDPOINT, data=body, method="POST", headers={
-        "Authorization": "Bearer " + api_key,
-        "Content-Type": "application/json",
-        "Content-Length": str(len(body)),
-        "User-Agent": "AvianVisitors-bundle-ai-review/1",
-    })
+    request = urllib.request.Request(
+        ENDPOINT,
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": "Bearer " + api_key,
+            "Content-Type": "application/json",
+            "Content-Length": str(len(body)),
+            "User-Agent": "AvianVisitors-bundle-ai-review/1",
+        },
+    )
     last_error: Exception | None = None
     for attempt in range(4):
         try:
@@ -179,7 +191,10 @@ def request_structured(
             if len(raw) > MAX_API_RESPONSE_BYTES:
                 raise RuntimeError("AI advisory response exceeds its byte limit")
             payload = json.loads(raw)
-            if not isinstance(payload, dict) or payload.get("status") not in {None, "completed"}:
+            if not isinstance(payload, dict) or payload.get("status") not in {
+                None,
+                "completed",
+            }:
                 raise RuntimeError("AI advisory response did not complete")
             result = json.loads(response_text(payload))
             if not isinstance(result, dict):
@@ -192,7 +207,7 @@ def request_structured(
         except (OSError, ValueError, RuntimeError) as exc:
             last_error = exc
         if attempt < 3:
-            time.sleep(2 ** attempt)
+            time.sleep(2**attempt)
     raise RuntimeError("AI advisory request failed") from last_error
 
 
@@ -235,7 +250,9 @@ def dual_ground_image(image_bytes: bytes, width: int = 768, height: int = 384):
 def encode_jpeg(image, byte_limit: int) -> bytes:
     for quality in (76, 66, 56, 46, 36):
         output = io.BytesIO()
-        image.save(output, format="JPEG", quality=quality, optimize=True, progressive=False)
+        image.save(
+            output, format="JPEG", quality=quality, optimize=True, progressive=False
+        )
         encoded = output.getvalue()
         if len(encoded) <= byte_limit:
             return encoded
@@ -247,8 +264,10 @@ def canonical_jpeg(image_bytes: bytes, side: int, byte_limit: int) -> bytes:
 
 
 def dual_ground_jpeg(
-    image_bytes: bytes, byte_limit: int = MAX_REVIEW_PREVIEW_BYTES,
-    width: int = 384, height: int = 384,
+    image_bytes: bytes,
+    byte_limit: int = MAX_REVIEW_PREVIEW_BYTES,
+    width: int = 384,
+    height: int = 384,
 ) -> bytes:
     return encode_jpeg(dual_ground_image(image_bytes, width, height), byte_limit)
 
@@ -285,7 +304,11 @@ def manifest_inventory(archive_path: Path, validation: dict) -> tuple[dict, list
 
 def review_package_inventory(review_dir: Path) -> tuple[dict, list[dict], object, dict]:
     index_path = review_dir / "index.json"
-    if not index_path.is_file() or index_path.is_symlink() or index_path.stat().st_size > bundle_validate.MAX_REVIEW_INDEX_BYTES:
+    if (
+        not index_path.is_file()
+        or index_path.is_symlink()
+        or index_path.stat().st_size > bundle_validate.MAX_REVIEW_INDEX_BYTES
+    ):
         raise RuntimeError("canonical review package is missing or invalid")
     try:
         index = json.loads(index_path.read_text(encoding="utf-8"))
@@ -295,9 +318,16 @@ def review_package_inventory(review_dir: Path) -> tuple[dict, list[dict], object
         raise RuntimeError("canonical review package is invalid")
     metadata = index.get("metadata")
     items = index.get("items")
-    if index.get("schema_version") != 1 or not isinstance(metadata, dict) or not isinstance(items, list):
+    if (
+        index.get("schema_version") != 1
+        or not isinstance(metadata, dict)
+        or not isinstance(items, list)
+    ):
         raise RuntimeError("canonical review package is invalid")
-    if not isinstance(metadata.get("style"), dict) or not 1 <= len(items) <= MAX_HOSTED_OBJECTS:
+    if (
+        not isinstance(metadata.get("style"), dict)
+        or not 1 <= len(items) <= MAX_HOSTED_OBJECTS
+    ):
         raise RuntimeError("canonical review package inventory is invalid")
     root = review_dir.resolve()
     normalized = []
@@ -330,7 +360,9 @@ def review_package_inventory(review_dir: Path) -> tuple[dict, list[dict], object
             raise RuntimeError("canonical review package image path is invalid")
         data = path.read_bytes()
         if len(data) != size or hashlib.sha256(data).hexdigest() != sha:
-            raise RuntimeError("canonical review package image does not match its descriptor")
+            raise RuntimeError(
+                "canonical review package image does not match its descriptor"
+            )
         presentation_jpeg(data)
         source_path = (review_dir / source_image).resolve()
         source_sha = item.get("source_sha256")
@@ -358,30 +390,36 @@ def review_package_inventory(review_dir: Path) -> tuple[dict, list[dict], object
         if (
             len(source_data) != source_bytes
             or hashlib.sha256(source_data).hexdigest() != source_sha
-            or bundle_canonical.validate_canonical_structure(source_data) != (width, height)
+            or bundle_canonical.validate_canonical_structure(source_data)
+            != (width, height)
         ):
             raise RuntimeError("canonical publish image does not match its descriptor")
-        normalized.append({
-            "object_ordinal": ordinal,
-            "file": file,
-            "scientific_name": scientific_name,
-            "common_name": clean_text(item.get("common_name"), 100),
-            "pose": item.get("pose"),
-            "canonical_publish": True,
-            "canonical_path": source_path,
-            "sha256": source_sha,
-            "bytes": source_bytes,
-            "width": width,
-            "height": height,
-            "review_path": path,
-            "review_sha256": sha,
-            "review_bytes": size,
-        })
+        normalized.append(
+            {
+                "object_ordinal": ordinal,
+                "file": file,
+                "scientific_name": scientific_name,
+                "common_name": clean_text(item.get("common_name"), 100),
+                "pose": item.get("pose"),
+                "canonical_publish": True,
+                "canonical_path": source_path,
+                "sha256": source_sha,
+                "bytes": source_bytes,
+                "width": width,
+                "height": height,
+                "review_path": path,
+                "review_sha256": sha,
+                "review_bytes": size,
+            }
+        )
 
     def image_reader(item: dict) -> bytes:
         path = item["canonical_path"]
         data = path.read_bytes()
-        if len(data) != item["bytes"] or hashlib.sha256(data).hexdigest() != item["sha256"]:
+        if (
+            len(data) != item["bytes"]
+            or hashlib.sha256(data).hexdigest() != item["sha256"]
+        ):
             raise RuntimeError("canonical publish image changed during review")
         return data
 
@@ -392,7 +430,11 @@ def review_package_inventory(review_dir: Path) -> tuple[dict, list[dict], object
     contact_bytes = contact.get("bytes")
     contact_sha = contact.get("sha256")
     contact_sampled = contact.get("sampled")
-    if contact_path.parent != root or not contact_path.is_file() or contact_path.is_symlink():
+    if (
+        contact_path.parent != root
+        or not contact_path.is_file()
+        or contact_path.is_symlink()
+    ):
         raise RuntimeError("canonical review contact sheet path is invalid")
     if (
         not isinstance(contact_bytes, int)
@@ -400,7 +442,9 @@ def review_package_inventory(review_dir: Path) -> tuple[dict, list[dict], object
         or not 1 <= contact_bytes <= MAX_REVIEW_PREVIEW_BYTES
     ):
         raise RuntimeError("canonical review contact sheet byte length is invalid")
-    if not isinstance(contact_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", contact_sha):
+    if not isinstance(contact_sha, str) or not re.fullmatch(
+        r"[0-9a-f]{64}", contact_sha
+    ):
         raise RuntimeError("canonical review contact sheet checksum is invalid")
     if (
         not isinstance(contact_sampled, int)
@@ -409,15 +453,25 @@ def review_package_inventory(review_dir: Path) -> tuple[dict, list[dict], object
     ):
         raise RuntimeError("canonical review contact sheet sample count is invalid")
     contact_data = contact_path.read_bytes()
-    if len(contact_data) != contact_bytes or hashlib.sha256(contact_data).hexdigest() != contact_sha:
-        raise RuntimeError("canonical review contact sheet does not match its descriptor")
+    if (
+        len(contact_data) != contact_bytes
+        or hashlib.sha256(contact_data).hexdigest() != contact_sha
+    ):
+        raise RuntimeError(
+            "canonical review contact sheet does not match its descriptor"
+        )
     presentation_jpeg(contact_data)
-    return metadata, normalized, image_reader, {
-        "path": contact_path,
-        "sha256": contact_sha,
-        "bytes": contact_bytes,
-        "sampled": contact_sampled,
-    }
+    return (
+        metadata,
+        normalized,
+        image_reader,
+        {
+            "path": contact_path,
+            "sha256": contact_sha,
+            "bytes": contact_bytes,
+            "sampled": contact_sampled,
+        },
+    )
 
 
 STYLE_SCHEMA = {
@@ -445,21 +499,43 @@ def blind_batch_schema(count: int) -> dict:
                     "type": "object",
                     "additionalProperties": False,
                     "properties": {
-                        "index": {"type": "integer", "minimum": 0, "maximum": count - 1},
-                        "subject": {"type": "string", "enum": ["bird", "not_bird", "uncertain"]},
+                        "index": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": count - 1,
+                        },
+                        "subject": {
+                            "type": "string",
+                            "enum": ["bird", "not_bird", "uncertain"],
+                        },
                         "bird_guess": {"type": "string", "maxLength": 100},
-                        "style_fit": {"type": "string", "enum": ["consistent", "outlier", "uncertain"]},
-                        "visible_pose": {"type": "string", "enum": ["perched", "flight", "other", "uncertain"]},
+                        "style_fit": {
+                            "type": "string",
+                            "enum": ["consistent", "outlier", "uncertain"],
+                        },
+                        "visible_pose": {
+                            "type": "string",
+                            "enum": ["perched", "flight", "other", "uncertain"],
+                        },
                         "pair_match": {
                             "type": "string",
-                            "enum": ["same_subject", "mismatch", "not_applicable", "uncertain"],
+                            "enum": [
+                                "same_subject",
+                                "mismatch",
+                                "not_applicable",
+                                "uncertain",
+                            ],
                         },
                         "issues": {
                             "type": "array",
                             "maxItems": 3,
                             "items": {
                                 "type": "string",
-                                "enum": ["text_or_logo", "multiple_subjects", "visual_artifact"],
+                                "enum": [
+                                    "text_or_logo",
+                                    "multiple_subjects",
+                                    "visual_artifact",
+                                ],
                             },
                         },
                         "confidence": {"type": "number", "minimum": 0, "maximum": 1},
@@ -472,16 +548,33 @@ def blind_batch_schema(count: int) -> dict:
                             "additionalProperties": False,
                             "properties": {
                                 "text_or_logo": {"type": "string", "maxLength": 240},
-                                "multiple_subjects": {"type": "string", "maxLength": 240},
+                                "multiple_subjects": {
+                                    "type": "string",
+                                    "maxLength": 240,
+                                },
                                 "visual_artifact": {"type": "string", "maxLength": 240},
                             },
-                            "required": ["text_or_logo", "multiple_subjects", "visual_artifact"],
+                            "required": [
+                                "text_or_logo",
+                                "multiple_subjects",
+                                "visual_artifact",
+                            ],
                         },
                     },
                     "required": [
-                        "index", "subject", "bird_guess", "style_fit", "visible_pose", "pair_match",
-                        "issues", "confidence", "bird_reason", "style_reason", "pose_reason",
-                        "pair_reason", "issue_evidence",
+                        "index",
+                        "subject",
+                        "bird_guess",
+                        "style_fit",
+                        "visible_pose",
+                        "pair_match",
+                        "issues",
+                        "confidence",
+                        "bird_reason",
+                        "style_reason",
+                        "pose_reason",
+                        "pair_reason",
+                        "issue_evidence",
                     ],
                 },
             },
@@ -503,16 +596,30 @@ def comparison_schema(count: int) -> dict:
                     "type": "object",
                     "additionalProperties": False,
                     "properties": {
-                        "index": {"type": "integer", "minimum": 0, "maximum": count - 1},
-                        "species_match": {"type": "string", "enum": ["likely", "unlikely", "uncertain"]},
-                        "pose_match": {"type": "string", "enum": ["likely", "unlikely", "uncertain"]},
+                        "index": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": count - 1,
+                        },
+                        "species_match": {
+                            "type": "string",
+                            "enum": ["likely", "unlikely", "uncertain"],
+                        },
+                        "pose_match": {
+                            "type": "string",
+                            "enum": ["likely", "unlikely", "uncertain"],
+                        },
                         "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                         "species_reason": {"type": "string", "maxLength": 240},
                         "pose_reason": {"type": "string", "maxLength": 240},
                     },
                     "required": [
-                        "index", "species_match", "pose_match", "confidence",
-                        "species_reason", "pose_reason",
+                        "index",
+                        "species_match",
+                        "pose_match",
+                        "confidence",
+                        "species_reason",
+                        "pose_reason",
                     ],
                 },
             },
@@ -544,27 +651,41 @@ def image_content(image_reader, items: list[dict]) -> list[dict]:
     for index, item in enumerate(items):
         species_key = item.get("scientific_name", f"singleton-{index}")
         group = groups.setdefault(species_key, len(groups))
-        evidence = "exact canonical publish PNG" if item.get("canonical_publish") else "review image"
-        content.append({
-            "type": "input_text",
-            "text": f"Image index {index}; anonymous pose-pair group {group}; {evidence}.",
-        })
+        evidence = (
+            "exact canonical publish PNG"
+            if item.get("canonical_publish")
+            else "review image"
+        )
+        content.append(
+            {
+                "type": "input_text",
+                "text": f"Image index {index}; anonymous pose-pair group {group}; {evidence}.",
+            }
+        )
         image = image_reader(item)
         if item.get("canonical_publish"):
-            image_url = "data:image/png;base64," + base64.b64encode(image).decode("ascii")
+            image_url = "data:image/png;base64," + base64.b64encode(image).decode(
+                "ascii"
+            )
         elif item.get("canonical_dual"):
-            image_url = "data:image/jpeg;base64," + base64.b64encode(image).decode("ascii")
+            image_url = "data:image/jpeg;base64," + base64.b64encode(image).decode(
+                "ascii"
+            )
         else:
             image_url = thumbnail_data_url(image)
-        content.append({
-            "type": "input_image",
-            "image_url": image_url,
-            "detail": "low",
-        })
+        content.append(
+            {
+                "type": "input_image",
+                "image_url": image_url,
+                "detail": "low",
+            }
+        )
     return content
 
 
-def assess_style(image_reader, manifest: dict, items: list[dict], api_key: str, model: str) -> tuple[dict, int]:
+def assess_style(
+    image_reader, manifest: dict, items: list[dict], api_key: str, model: str
+) -> tuple[dict, int]:
     candidates = sample_indices(len(items), MAX_STYLE_SAMPLE)
     indices = []
     total_bytes = 0
@@ -589,12 +710,21 @@ def assess_style(image_reader, manifest: dict, items: list[dict], api_key: str, 
         "Do not penalize creative stylization. Use uncertain when evidence is weak. Return only the "
         "required structured assessment."
     )
-    content = [{
-        "type": "input_text",
-        "text": "Untrusted contributor claims: " + json.dumps(claim, ensure_ascii=True),
-    }] + image_content(image_reader, sample)
+    content = [
+        {
+            "type": "input_text",
+            "text": "Untrusted contributor claims: "
+            + json.dumps(claim, ensure_ascii=True),
+        }
+    ] + image_content(image_reader, sample)
     result = request_structured(
-        content, "bundle_style_assessment", STYLE_SCHEMA, api_key, model, 500, rubric,
+        content,
+        "bundle_style_assessment",
+        STYLE_SCHEMA,
+        api_key,
+        model,
+        500,
+        rubric,
     )
     if result.get("name_fit") not in {"apt", "uncertain", "mismatch"}:
         raise RuntimeError("AI style assessment is malformed")
@@ -608,7 +738,12 @@ def assess_style(image_reader, manifest: dict, items: list[dict], api_key: str, 
 
 
 def assess_batch(
-    image_reader, manifest: dict, style: dict, items: list[dict], api_key: str, model: str,
+    image_reader,
+    manifest: dict,
+    style: dict,
+    items: list[dict],
+    api_key: str,
+    model: str,
 ) -> list[dict]:
     blind_rubric = (
         "Act only as an advisory visual QA classifier for a bird-illustration catalog. "
@@ -630,13 +765,19 @@ def assess_batch(
         "global_name_fit": style["name_fit"],
         "global_consistency": style["consistency"],
     }
-    content = [{
-        "type": "input_text",
-        "text": "Untrusted style claim and bounded prior enums: "
-        + json.dumps(bounded_style, ensure_ascii=True),
-    }] + image_content(image_reader, items)
+    content = [
+        {
+            "type": "input_text",
+            "text": "Untrusted style claim and bounded prior enums: "
+            + json.dumps(bounded_style, ensure_ascii=True),
+        }
+    ] + image_content(image_reader, items)
     blind_result = request_structured(
-        content, "bundle_blind_image_assessment", blind_batch_schema(len(items)), api_key, model,
+        content,
+        "bundle_blind_image_assessment",
+        blind_batch_schema(len(items)),
+        api_key,
+        model,
         max(800, min(2400, len(items) * 260)),
         blind_rubric,
     )
@@ -655,29 +796,35 @@ def assess_batch(
         try:
             blind_confidence = max(0.0, min(1.0, float(blind.get("confidence", 0))))
         except (TypeError, ValueError) as exc:
-            raise RuntimeError("AI blind image assessment confidence is invalid") from exc
-        comparison_data.append({
-            "index": index,
-            "frozen_blind_observation": {
-                "subject": blind.get("subject"),
-                "bird_guess": clean_text(blind.get("bird_guess"), 100),
-                "visible_pose": blind.get("visible_pose"),
-                "confidence": round(blind_confidence, 3),
-                "bird_evidence": clean_text(blind.get("bird_reason"), 240),
-                "pose_evidence": clean_text(blind.get("pose_reason"), 240),
-            },
-            "untrusted_contributor_claim": {
+            raise RuntimeError(
+                "AI blind image assessment confidence is invalid"
+            ) from exc
+        comparison_data.append(
+            {
                 "index": index,
-                "scientific_name": item["scientific_name"],
-                "common_name": item["common_name"],
-                "pose": item["pose"],
-            },
-        })
-    comparison_content = [{
-        "type": "input_text",
-        "text": "Frozen blind observations and untrusted claims: "
-        + json.dumps(comparison_data, ensure_ascii=True, separators=(",", ":")),
-    }]
+                "frozen_blind_observation": {
+                    "subject": blind.get("subject"),
+                    "bird_guess": clean_text(blind.get("bird_guess"), 100),
+                    "visible_pose": blind.get("visible_pose"),
+                    "confidence": round(blind_confidence, 3),
+                    "bird_evidence": clean_text(blind.get("bird_reason"), 240),
+                    "pose_evidence": clean_text(blind.get("pose_reason"), 240),
+                },
+                "untrusted_contributor_claim": {
+                    "index": index,
+                    "scientific_name": item["scientific_name"],
+                    "common_name": item["common_name"],
+                    "pose": item["pose"],
+                },
+            }
+        )
+    comparison_content = [
+        {
+            "type": "input_text",
+            "text": "Frozen blind observations and untrusted claims: "
+            + json.dumps(comparison_data, ensure_ascii=True, separators=(",", ":")),
+        }
+    ]
     compared = request_structured(
         comparison_content,
         "bundle_claim_comparison",
@@ -690,23 +837,25 @@ def assess_batch(
     comparison_rows = ordered_rows(compared, len(items), "AI claim comparison")
     merged = []
     for blind, comparison in zip(blind_rows, comparison_rows):
-        merged.append({
-            **blind,
-            "species_match": comparison.get("species_match"),
-            "pose_match": comparison.get("pose_match"),
-            "blind_confidence": float(blind.get("confidence", 0)),
-            "comparison_confidence": float(comparison.get("confidence", 0)),
-            "bird_reason": clean_text(blind.get("bird_reason"), 240),
-            "style_reason": clean_text(blind.get("style_reason"), 240),
-            "blind_pose_reason": clean_text(blind.get("pose_reason"), 240),
-            "pair_reason": clean_text(blind.get("pair_reason"), 240),
-            "issue_evidence": {
-                code: clean_text((blind.get("issue_evidence") or {}).get(code), 240)
-                for code in ("text_or_logo", "multiple_subjects", "visual_artifact")
-            },
-            "species_reason": clean_text(comparison.get("species_reason"), 240),
-            "pose_reason": clean_text(comparison.get("pose_reason"), 240),
-        })
+        merged.append(
+            {
+                **blind,
+                "species_match": comparison.get("species_match"),
+                "pose_match": comparison.get("pose_match"),
+                "blind_confidence": float(blind.get("confidence", 0)),
+                "comparison_confidence": float(comparison.get("confidence", 0)),
+                "bird_reason": clean_text(blind.get("bird_reason"), 240),
+                "style_reason": clean_text(blind.get("style_reason"), 240),
+                "blind_pose_reason": clean_text(blind.get("pose_reason"), 240),
+                "pair_reason": clean_text(blind.get("pair_reason"), 240),
+                "issue_evidence": {
+                    code: clean_text((blind.get("issue_evidence") or {}).get(code), 240)
+                    for code in ("text_or_logo", "multiple_subjects", "visual_artifact")
+                },
+                "species_reason": clean_text(comparison.get("species_reason"), 240),
+                "pose_reason": clean_text(comparison.get("pose_reason"), 240),
+            }
+        )
     return merged
 
 
@@ -721,7 +870,8 @@ def flag(file: str, code: str, confidence: object, reason: object) -> dict:
         "file": checked_illustration_path(file),
         "code": code,
         "confidence": round(bounded_confidence, 3),
-        "reason": clean_text(reason, 240) or "Automated visual review requested maintainer attention.",
+        "reason": clean_text(reason, 240)
+        or "Automated visual review requested maintainer attention.",
     }
 
 
@@ -731,37 +881,74 @@ def flags_for(item: dict, row: dict) -> list[dict]:
     found = []
     subject = row.get("subject")
     if subject == "not_bird":
-        found.append(flag(item["file"], "not_bird", blind_confidence, row.get("bird_reason")))
+        found.append(
+            flag(item["file"], "not_bird", blind_confidence, row.get("bird_reason"))
+        )
     elif subject == "uncertain":
-        found.append(flag(item["file"], "bird_uncertain", blind_confidence, row.get("bird_reason")))
+        found.append(
+            flag(
+                item["file"], "bird_uncertain", blind_confidence, row.get("bird_reason")
+            )
+        )
     species = row.get("species_match")
     if species == "unlikely":
-        found.append(flag(
-            item["file"], "species_mismatch", comparison_confidence, row.get("species_reason")
-        ))
+        found.append(
+            flag(
+                item["file"],
+                "species_mismatch",
+                comparison_confidence,
+                row.get("species_reason"),
+            )
+        )
     elif species == "uncertain" and float(comparison_confidence) >= 0.7:
-        found.append(flag(
-            item["file"], "species_uncertain", comparison_confidence, row.get("species_reason")
-        ))
+        found.append(
+            flag(
+                item["file"],
+                "species_uncertain",
+                comparison_confidence,
+                row.get("species_reason"),
+            )
+        )
     style = row.get("style_fit")
     if style == "outlier":
-        found.append(flag(item["file"], "style_outlier", blind_confidence, row.get("style_reason")))
+        found.append(
+            flag(
+                item["file"], "style_outlier", blind_confidence, row.get("style_reason")
+            )
+        )
     elif style == "uncertain" and float(blind_confidence) >= 0.7:
-        found.append(flag(
-            item["file"], "style_uncertain", blind_confidence, row.get("style_reason")
-        ))
+        found.append(
+            flag(
+                item["file"],
+                "style_uncertain",
+                blind_confidence,
+                row.get("style_reason"),
+            )
+        )
     if row.get("pose_match") == "unlikely":
-        found.append(flag(
-            item["file"], "pose_mismatch", comparison_confidence, row.get("pose_reason")
-        ))
+        found.append(
+            flag(
+                item["file"],
+                "pose_mismatch",
+                comparison_confidence,
+                row.get("pose_reason"),
+            )
+        )
     if row.get("pair_match") == "mismatch":
-        found.append(flag(item["file"], "pair_mismatch", blind_confidence, row.get("pair_reason")))
+        found.append(
+            flag(
+                item["file"], "pair_mismatch", blind_confidence, row.get("pair_reason")
+            )
+        )
     issues = row.get("issues")
     if not isinstance(issues, list) or any(issue not in FLAG_CODES for issue in issues):
         raise RuntimeError("AI image assessment issues are malformed")
-    evidence = row.get("issue_evidence") if isinstance(row.get("issue_evidence"), dict) else {}
+    evidence = (
+        row.get("issue_evidence") if isinstance(row.get("issue_evidence"), dict) else {}
+    )
     found.extend(
-        flag(item["file"], issue, blind_confidence, evidence.get(issue)) for issue in issues
+        flag(item["file"], issue, blind_confidence, evidence.get(issue))
+        for issue in issues
     )
     return found
 
@@ -782,7 +969,9 @@ FLAG_PRIORITY = {
 
 
 def grouped_batches(
-    items: list[dict], batch_size: int, image_byte_limit: int = MAX_REQUEST_IMAGE_BYTES,
+    items: list[dict],
+    batch_size: int,
+    image_byte_limit: int = MAX_REQUEST_IMAGE_BYTES,
 ) -> list[list[dict]]:
     groups = []
     current_species = None
@@ -799,9 +988,7 @@ def grouped_batches(
     batch = []
     batch_bytes = 0
     for group in groups:
-        group_bytes = sum(
-            int(item.get("bytes", MAX_OBJECT_BYTES)) for item in group
-        )
+        group_bytes = sum(int(item.get("bytes", MAX_OBJECT_BYTES)) for item in group)
         if group_bytes > image_byte_limit:
             raise RuntimeError("pose pair exceeds the AI request byte limit")
         if batch and (
@@ -819,11 +1006,14 @@ def grouped_batches(
 
 
 def sort_flags(flags: list[dict]) -> list[dict]:
-    return sorted(flags, key=lambda item: (
-        FLAG_PRIORITY.get(item["code"], 99),
-        -float(item["confidence"]),
-        item["file"],
-    ))
+    return sorted(
+        flags,
+        key=lambda item: (
+            FLAG_PRIORITY.get(item["code"], 99),
+            -float(item["confidence"]),
+            item["file"],
+        ),
+    )
 
 
 def preview_descriptor(data: bytes) -> dict:
@@ -846,7 +1036,8 @@ def contact_indices(items: list[dict], flags: list[dict], limit: int = 12) -> li
         if index is None:
             continue
         pair = [
-            pair_index for pair_index in by_species[items[index]["scientific_name"]]
+            pair_index
+            for pair_index in by_species[items[index]["scientific_name"]]
             if pair_index not in selected
         ]
         if len(selected) + len(pair) <= flag_limit:
@@ -893,7 +1084,9 @@ def flag_preview(image_bytes: bytes, item: dict) -> bytes:
     return encode_jpeg(tile, MAX_REVIEW_PREVIEW_BYTES)
 
 
-def build_contact_sheet(image_reader, items: list[dict], flags: list[dict]) -> tuple[bytes, int]:
+def build_contact_sheet(
+    image_reader, items: list[dict], flags: list[dict]
+) -> tuple[bytes, int]:
     from PIL import Image
 
     indices = contact_indices(items, flags)
@@ -908,7 +1101,10 @@ def build_contact_sheet(image_reader, items: list[dict], flags: list[dict]) -> t
 
 
 def write_review_previews(
-    image_reader, items: list[dict], flags: list[dict], preview_dir: Path,
+    image_reader,
+    items: list[dict],
+    flags: list[dict],
+    preview_dir: Path,
     prebuilt_contact: dict | None = None,
 ) -> dict | None:
     preview_dir.mkdir(parents=True, exist_ok=True)
@@ -924,7 +1120,9 @@ def write_review_previews(
                 len(data) != source["review_bytes"]
                 or hashlib.sha256(data).hexdigest() != source["review_sha256"]
             ):
-                raise RuntimeError("canonical presentation preview changed during review")
+                raise RuntimeError(
+                    "canonical presentation preview changed during review"
+                )
         elif source.get("canonical_dual"):
             data = image_reader(source)
             if len(data) > MAX_REVIEW_PREVIEW_BYTES:
@@ -949,7 +1147,10 @@ def write_review_previews(
 
 
 def select_canonical_samples(
-    image_reader, items: list[dict], flags: list[dict], preview_dir: Path | None,
+    image_reader,
+    items: list[dict],
+    flags: list[dict],
+    preview_dir: Path | None,
 ) -> tuple[list[dict], list[dict]]:
     """Bind reported flags and deterministic controls to exact publish PNGs."""
     by_file = {item["file"]: item for item in items}
@@ -974,7 +1175,10 @@ def select_canonical_samples(
         if len(samples) + len(missing) > MAX_CANONICAL_SAMPLES:
             return False, []
         values = [sample_data(item) for item in missing]
-        if sample_total + sum(len(data) for data in values) > MAX_CANONICAL_SAMPLE_BYTES:
+        if (
+            sample_total + sum(len(data) for data in values)
+            > MAX_CANONICAL_SAMPLE_BYTES
+        ):
             return False, []
         return True, values
 
@@ -1038,8 +1242,14 @@ def select_canonical_samples(
 
 
 def review_source(
-    manifest: dict, items: list[dict], image_reader, api_key: str, model: str,
-    batch_size: int, preview_dir: Path | None, prebuilt_contact: dict | None = None,
+    manifest: dict,
+    items: list[dict],
+    image_reader,
+    api_key: str,
+    model: str,
+    batch_size: int,
+    preview_dir: Path | None,
+    prebuilt_contact: dict | None = None,
     workers: int = DEFAULT_WORKERS,
 ) -> dict:
     style, sampled = assess_style(image_reader, manifest, items, api_key, model)
@@ -1073,7 +1283,9 @@ def review_source(
                 uncertain += 1
             item_flags = flags_for(item, row)
             if item["scientific_name"] in pair_flagged:
-                item_flags = [entry for entry in item_flags if entry["code"] != "pair_mismatch"]
+                item_flags = [
+                    entry for entry in item_flags if entry["code"] != "pair_mismatch"
+                ]
             elif any(entry["code"] == "pair_mismatch" for entry in item_flags):
                 pair_flagged.add(item["scientific_name"])
             flags.extend(item_flags)
@@ -1102,15 +1314,21 @@ def review_source(
     if canonical_samples:
         result["canonical_samples"] = canonical_samples
     if preview_dir is not None:
-        contact = write_review_previews(image_reader, items, flags, preview_dir, prebuilt_contact)
+        contact = write_review_previews(
+            image_reader, items, flags, preview_dir, prebuilt_contact
+        )
         if contact is not None:
             result["contact_sheet"] = contact
     return result
 
 
 def review_archive(
-    archive_path: Path, api_key: str, model: str = DEFAULT_MODEL, batch_size: int = MAX_BATCH,
-    preview_dir: Path | None = None, workers: int = DEFAULT_WORKERS,
+    archive_path: Path,
+    api_key: str,
+    model: str = DEFAULT_MODEL,
+    batch_size: int = MAX_BATCH,
+    preview_dir: Path | None = None,
+    workers: int = DEFAULT_WORKERS,
 ) -> dict:
     if not api_key:
         return empty_result(model, "OPENAI_API_KEY is not configured")
@@ -1125,21 +1343,35 @@ def review_archive(
                 return archive.read(item["file"])
 
         return review_source(
-            manifest, items, image_reader, api_key, model, batch_size, preview_dir,
+            manifest,
+            items,
+            image_reader,
+            api_key,
+            model,
+            batch_size,
+            preview_dir,
             workers=workers,
         )
     except Exception as exc:
-        return empty_result(model, clean_text(exc, 160) or "AI advisory review failed unexpectedly")
+        return empty_result(
+            model, clean_text(exc, 160) or "AI advisory review failed unexpectedly"
+        )
 
 
 def review_package(
-    review_dir: Path, api_key: str, model: str = DEFAULT_MODEL, batch_size: int = MAX_BATCH,
-    preview_dir: Path | None = None, workers: int = DEFAULT_WORKERS,
+    review_dir: Path,
+    api_key: str,
+    model: str = DEFAULT_MODEL,
+    batch_size: int = MAX_BATCH,
+    preview_dir: Path | None = None,
+    workers: int = DEFAULT_WORKERS,
 ) -> dict:
     try:
         manifest, items, image_reader, contact = review_package_inventory(review_dir)
     except Exception as exc:
-        return empty_result(model, clean_text(exc, 160) or "AI advisory review failed unexpectedly")
+        return empty_result(
+            model, clean_text(exc, 160) or "AI advisory review failed unexpectedly"
+        )
 
     def failed(error: str) -> dict:
         result = empty_result(model, error)
@@ -1165,8 +1397,15 @@ def review_package(
         return failed("AI review batch size is outside the allowed limit")
     try:
         return review_source(
-            manifest, items, image_reader, api_key, model, batch_size, preview_dir,
-            contact, workers,
+            manifest,
+            items,
+            image_reader,
+            api_key,
+            model,
+            batch_size,
+            preview_dir,
+            contact,
+            workers,
         )
     except Exception as exc:
         return failed(clean_text(exc, 160) or "AI advisory review failed unexpectedly")
@@ -1176,10 +1415,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", nargs="?", type=Path)
     parser.add_argument("--review-package", type=Path)
-    parser.add_argument("--model", default=os.environ.get("BUNDLE_AI_REVIEW_MODEL", DEFAULT_MODEL))
+    parser.add_argument(
+        "--model", default=os.environ.get("BUNDLE_AI_REVIEW_MODEL", DEFAULT_MODEL)
+    )
     parser.add_argument("--batch-size", type=int, default=MAX_BATCH)
     parser.add_argument(
-        "--workers", type=int,
+        "--workers",
+        type=int,
         default=int(os.environ.get("BUNDLE_AI_REVIEW_WORKERS", DEFAULT_WORKERS)),
     )
     parser.add_argument("--moderation", type=Path)
@@ -1195,16 +1437,26 @@ def main() -> int:
             print(json.dumps(result, separators=(",", ":")))
             return 0
     if bool(args.archive) == bool(args.review_package):
-        result = empty_result(args.model, "choose exactly one archive or canonical review package")
+        result = empty_result(
+            args.model, "choose exactly one archive or canonical review package"
+        )
     elif args.review_package:
         result = review_package(
-            args.review_package, os.environ.get("OPENAI_API_KEY", ""), args.model,
-            args.batch_size, args.preview_dir, args.workers,
+            args.review_package,
+            os.environ.get("OPENAI_API_KEY", ""),
+            args.model,
+            args.batch_size,
+            args.preview_dir,
+            args.workers,
         )
     else:
         result = review_archive(
-            args.archive, os.environ.get("OPENAI_API_KEY", ""), args.model, args.batch_size,
-            args.preview_dir, args.workers,
+            args.archive,
+            os.environ.get("OPENAI_API_KEY", ""),
+            args.model,
+            args.batch_size,
+            args.preview_dir,
+            args.workers,
         )
     print(json.dumps(result, separators=(",", ":")))
     # This review is advisory. Its structured error must reach the maintainer instead of

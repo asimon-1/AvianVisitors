@@ -1,15 +1,14 @@
 """Run the refresh migration as root only in a disposable Linux container."""
 
 import os
-from pathlib import Path
 import re
 import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
-
 
 ROOT = Path(__file__).resolve().parents[1]
 REFRESH = ROOT / "scripts/security_refresh.sh"
@@ -30,34 +29,69 @@ class ShiftedDirectoryMigrationTests(unittest.TestCase):
         self.by_date = self.home / "BirdSongs/Extracted/By_Date"
         self.shifted = self.by_date / "shifted"
         self.shifted.mkdir(parents=True)
-        for path in (self.home, self.home / "BirdSongs", self.by_date.parent, self.by_date):
+        for path in (
+            self.home,
+            self.home / "BirdSongs",
+            self.by_date.parent,
+            self.by_date,
+        ):
             os.chown(path, STATION_UID, STATION_GID)
 
     def migration_function(self):
-        return "\n".join(re.findall(
-            r"^normalize_legacy_shifted_dirs\(\) \{\n.*?^\}",
-            REFRESH.read_text(), re.M | re.S))
+        return "\n".join(
+            re.findall(
+                r"^normalize_legacy_shifted_dirs\(\) \{\n.*?^\}",
+                REFRESH.read_text(),
+                re.MULTILINE | re.DOTALL,
+            )
+        )
 
-    def migrate(self, home=None, uid=STATION_UID, gid=STATION_GID, run_uid=None, cwd=None, env=None):
+    def migrate(
+        self,
+        home=None,
+        uid=STATION_UID,
+        gid=STATION_GID,
+        run_uid=None,
+        cwd=None,
+        env=None,
+    ):
         return subprocess.run(
-            ["bash", "-c", self.migration_function() + '\nnormalize_legacy_shifted_dirs "$@"',
-             "migration-test", str(home or self.home), str(uid), str(gid)],
-            text=True, capture_output=True, timeout=10,
-            cwd=cwd, env=env,
+            [
+                "bash",
+                "-c",
+                self.migration_function() + '\nnormalize_legacy_shifted_dirs "$@"',
+                "migration-test",
+                str(home or self.home),
+                str(uid),
+                str(gid),
+            ],
+            text=True,
+            capture_output=True,
+            timeout=10,
+            cwd=cwd,
+            env=env,
             preexec_fn=(lambda: os.setuid(run_uid)) if run_uid is not None else None,
         )
 
     def migrate_with_open(self, open_directory):
         code = self.migration_function().split("<<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
-        with patch.object(sys, "argv", ["migration", str(self.home), str(STATION_UID), str(STATION_GID)]):
-            with patch.object(os, "open", side_effect=open_directory):
-                exec(compile(code, str(REFRESH), "exec"), {})
+        with (
+            patch.object(
+                sys,
+                "argv",
+                ["migration", str(self.home), str(STATION_UID), str(STATION_GID)],
+            ),
+            patch.object(os, "open", side_effect=open_directory),
+        ):
+            exec(compile(code, str(REFRESH), "exec"), {})
 
     def assert_owner(self, path, uid, gid):
         info = path.lstat()
         self.assertEqual((info.st_uid, info.st_gid), (uid, gid), str(path))
 
-    def test_root_owned_directories_become_station_owned_without_changing_files_or_modes(self):
+    def test_root_owned_directories_become_station_owned_without_changing_files_or_modes(
+        self,
+    ):
         directory = self.shifted / "2026-10-22/Bird"
         directory.mkdir(parents=True)
         directory.chmod(0o755)
@@ -71,11 +105,15 @@ class ShiftedDirectoryMigrationTests(unittest.TestCase):
             self.assert_owner(path, STATION_UID, STATION_GID)
             self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o755)
         after = recording.stat()
-        self.assertEqual((after.st_uid, after.st_gid, after.st_mode, after.st_ino),
-                         (before.st_uid, before.st_gid, before.st_mode, before.st_ino))
+        self.assertEqual(
+            (after.st_uid, after.st_gid, after.st_mode, after.st_ino),
+            (before.st_uid, before.st_gid, before.st_mode, before.st_ino),
+        )
         self.assertEqual(recording.read_bytes(), b"original shifted audio")
 
-    def test_nonroot_directories_are_unchanged_but_root_owned_children_are_migrated(self):
+    def test_nonroot_directories_are_unchanged_but_root_owned_children_are_migrated(
+        self,
+    ):
         directory = self.shifted / "station-owned"
         nested = directory / "old-root-owned"
         nested.mkdir(parents=True)
@@ -89,8 +127,12 @@ class ShiftedDirectoryMigrationTests(unittest.TestCase):
         self.assert_owner(nested, STATION_UID, STATION_GID)
 
     def test_other_recording_paths_are_not_migrated(self):
-        paths = [self.by_date / "2026-10-22/Bird", self.home / "BirdSongs/Processed",
-                 self.home / "BirdSongs/Extracted/Charts", self.base / "other-station/shifted"]
+        paths = [
+            self.by_date / "2026-10-22/Bird",
+            self.home / "BirdSongs/Processed",
+            self.home / "BirdSongs/Extracted/Charts",
+            self.base / "other-station/shifted",
+        ]
         for path in paths:
             path.mkdir(parents=True)
         result = self.migrate()
@@ -133,8 +175,14 @@ class ShiftedDirectoryMigrationTests(unittest.TestCase):
         (self.shifted / "broken-link").symlink_to(outside / "missing")
         result = self.migrate()
         self.assertEqual(result.returncode, 0, result.stderr)
-        for path in (outside, outside / "nested", recording, self.shifted / "linked-dir",
-                     self.shifted / "linked-file", self.shifted / "broken-link"):
+        for path in (
+            outside,
+            outside / "nested",
+            recording,
+            self.shifted / "linked-dir",
+            self.shifted / "linked-file",
+            self.shifted / "broken-link",
+        ):
             self.assert_owner(path, 0, 0)
         self.assertEqual(recording.read_bytes(), b"keep")
 
@@ -157,8 +205,10 @@ class ShiftedDirectoryMigrationTests(unittest.TestCase):
         result = self.migrate()
         self.assertEqual(result.returncode, 0, result.stderr)
         after = directory.stat()
-        self.assertEqual((after.st_uid, after.st_gid, after.st_mode, after.st_ctime_ns),
-                         (before.st_uid, before.st_gid, before.st_mode, before.st_ctime_ns))
+        self.assertEqual(
+            (after.st_uid, after.st_gid, after.st_mode, after.st_ctime_ns),
+            (before.st_uid, before.st_gid, before.st_mode, before.st_ctime_ns),
+        )
 
     def test_directory_replaced_with_symlink_before_open_does_not_escape(self):
         victim = self.shifted / "victim"
@@ -203,8 +253,10 @@ class ShiftedDirectoryMigrationTests(unittest.TestCase):
         result = self.migrate()
         self.assertEqual(result.returncode, 0, result.stderr)
         after = fifo.stat()
-        self.assertEqual((after.st_uid, after.st_gid, after.st_mode, after.st_ino),
-                         (before.st_uid, before.st_gid, before.st_mode, before.st_ino))
+        self.assertEqual(
+            (after.st_uid, after.st_gid, after.st_mode, after.st_ino),
+            (before.st_uid, before.st_gid, before.st_mode, before.st_ino),
+        )
 
     def test_root_privilege_and_nonroot_destination_are_required(self):
         for arguments in ({"run_uid": STATION_UID}, {"uid": 0}, {"gid": 0}):
@@ -227,9 +279,17 @@ class ShiftedDirectoryMigrationTests(unittest.TestCase):
 
         def stage():
             return subprocess.run(
-                [sys.executable, "-c", "import os, sys; os.rename(sys.argv[1], sys.argv[2])",
-                 str(recording), str(destination)],
-                text=True, capture_output=True, preexec_fn=station_identity, timeout=10,
+                [
+                    sys.executable,
+                    "-c",
+                    "import os, sys; os.rename(sys.argv[1], sys.argv[2])",
+                    str(recording),
+                    str(destination),
+                ],
+                text=True,
+                capture_output=True,
+                preexec_fn=station_identity,
+                timeout=10,
             )
 
         self.assertNotEqual(stage().returncode, 0)
@@ -241,7 +301,9 @@ class ShiftedDirectoryMigrationTests(unittest.TestCase):
         self.assert_owner(destination, 0, 0)
         self.assertEqual(destination.read_bytes(), b"root-owned shifted audio")
 
-    def test_inherited_working_directory_and_pythonpath_cannot_supply_root_modules(self):
+    def test_inherited_working_directory_and_pythonpath_cannot_supply_root_modules(
+        self,
+    ):
         poisoned = self.base / "poisoned"
         poisoned.mkdir()
         marker = self.base / "imported-untrusted-pathlib"
@@ -249,11 +311,16 @@ class ShiftedDirectoryMigrationTests(unittest.TestCase):
             f"open({str(marker)!r}, 'w').write('untrusted module executed')\n"
             "raise RuntimeError('untrusted pathlib')\n"
         )
-        for arguments in ({"cwd": poisoned}, {"env": {**os.environ, "PYTHONPATH": str(poisoned)}}):
+        for arguments in (
+            {"cwd": poisoned},
+            {"env": {**os.environ, "PYTHONPATH": str(poisoned)}},
+        ):
             with self.subTest(arguments=arguments):
                 marker.unlink(missing_ok=True)
                 result = self.migrate(**arguments)
-                self.assertFalse(marker.exists(), "root imported a module from an untrusted path")
+                self.assertFalse(
+                    marker.exists(), "root imported a module from an untrusted path"
+                )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assert_owner(self.shifted, STATION_UID, STATION_GID)
 

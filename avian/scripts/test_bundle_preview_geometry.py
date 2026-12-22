@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
-import base64
 import sys
 import tempfile
 import unittest
@@ -49,16 +49,20 @@ class BundlePreviewGeometryTests(unittest.TestCase):
             slug = "-".join(scientific.lower().split())
             file_name = f"illustrations/{slug}.png"
             images[file_name] = raw
-            species.append({
-                "scientific_name": scientific,
-                "common_name": common,
-                "poses": [{
-                    "id": "perched",
-                    "file": file_name,
-                    "sha256": hashlib.sha256(raw).hexdigest(),
-                    "bytes": len(raw),
-                }],
-            })
+            species.append(
+                {
+                    "scientific_name": scientific,
+                    "common_name": common,
+                    "poses": [
+                        {
+                            "id": "perched",
+                            "file": file_name,
+                            "sha256": hashlib.sha256(raw).hexdigest(),
+                            "bytes": len(raw),
+                        }
+                    ],
+                }
+            )
         manifest = {
             "format": "avian-visitors-asset-pack",
             "format_version": 1,
@@ -68,7 +72,9 @@ class BundlePreviewGeometryTests(unittest.TestCase):
         }
         archive_path = self.root / f"bundle-{alpha}.zip"
         with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("manifest.json", json.dumps(manifest, separators=(",", ":")))
+            archive.writestr(
+                "manifest.json", json.dumps(manifest, separators=(",", ":"))
+            )
             for name, raw in images.items():
                 archive.writestr(name, raw)
         return archive_path, manifest
@@ -99,7 +105,10 @@ class BundlePreviewGeometryTests(unittest.TestCase):
         self.assertNotIn(first["cover"]["render_sha256"], first["example_order"])
         self.assertNotIn(
             "Corvus brachyrhynchos",
-            [first["items"][digest]["scientific_name"] for digest in first["example_order"]],
+            [
+                first["items"][digest]["scientific_name"]
+                for digest in first["example_order"]
+            ],
         )
         for digest in [first["cover"]["render_sha256"], *first["example_order"]]:
             self.assertEqual(hashlib.sha256(first_renders[digest]).hexdigest(), digest)
@@ -115,7 +124,9 @@ class BundlePreviewGeometryTests(unittest.TestCase):
             preview.build_preview_package(archive, manifest, "Corvus brachyrhynchos")
 
     def test_station_full_canvas_sparse_boundary_matches_frozen_vector(self):
-        with self.assertRaisesRegex(preview.PreviewGeometryError, "full-canvas mask is empty"):
+        with self.assertRaisesRegex(
+            preview.PreviewGeometryError, "full-canvas mask is empty"
+        ):
             preview.station_full_canvas_geometry(self.station_vector(4))
 
         dimensions, mask = preview.station_full_canvas_geometry(self.station_vector(5))
@@ -158,12 +169,21 @@ class BundlePreviewGeometryTests(unittest.TestCase):
     def test_invalid_common_name_is_rejected(self):
         archive, manifest = self.make_archive()
         for value in (
-            None, 7, {}, "🪶" * 101, "line\nbreak", "delete\x7fcontrol",
-            "<Robin>", "\ud800", "\udfff"
+            None,
+            7,
+            {},
+            "🪶" * 101,
+            "line\nbreak",
+            "delete\x7fcontrol",
+            "<Robin>",
+            "\ud800",
+            "\udfff",
         ):
             with self.subTest(value=repr(value)[:20]):
                 manifest["species"][0]["common_name"] = value
-                with self.assertRaisesRegex(preview.PreviewGeometryError, "invalid common name"):
+                with self.assertRaisesRegex(
+                    preview.PreviewGeometryError, "invalid common name"
+                ):
                     preview.build_preview_package(
                         archive, manifest, "Corvus brachyrhynchos"
                     )
@@ -173,7 +193,11 @@ class BundlePreviewGeometryTests(unittest.TestCase):
         first_file = manifest["species"][1]["poses"][0]["file"]
         second_pose = manifest["species"][2]["poses"][0]
         with zipfile.ZipFile(archive) as original:
-            members = {name: original.read(name) for name in original.namelist() if name != "manifest.json"}
+            members = {
+                name: original.read(name)
+                for name in original.namelist()
+                if name != "manifest.json"
+            }
         with Image.open(io.BytesIO(members[first_file])) as image:
             alternate = io.BytesIO()
             image.save(alternate, format="PNG", compress_level=1)
@@ -184,10 +208,14 @@ class BundlePreviewGeometryTests(unittest.TestCase):
         second_pose["bytes"] = len(alternate_raw)
         duplicate_archive = self.root / "duplicate-render.zip"
         with zipfile.ZipFile(duplicate_archive, "w", zipfile.ZIP_DEFLATED) as output:
-            output.writestr("manifest.json", json.dumps(manifest, separators=(",", ":")))
+            output.writestr(
+                "manifest.json", json.dumps(manifest, separators=(",", ":"))
+            )
             for name, raw in members.items():
                 output.writestr(name, raw)
-        with self.assertRaisesRegex(preview.PreviewGeometryError, "identical rendered artwork"):
+        with self.assertRaisesRegex(
+            preview.PreviewGeometryError, "identical rendered artwork"
+        ):
             preview.build_preview_package(
                 duplicate_archive, manifest, "Corvus brachyrhynchos"
             )
@@ -197,7 +225,11 @@ class BundlePreviewGeometryTests(unittest.TestCase):
         cover_file = manifest["species"][0]["poses"][0]["file"]
         example_pose = manifest["species"][1]["poses"][0]
         with zipfile.ZipFile(archive) as original:
-            members = {name: original.read(name) for name in original.namelist() if name != "manifest.json"}
+            members = {
+                name: original.read(name)
+                for name in original.namelist()
+                if name != "manifest.json"
+            }
         with Image.open(io.BytesIO(members[cover_file])) as image:
             alternate = io.BytesIO()
             image.save(alternate, format="PNG", compress_level=1)
@@ -208,7 +240,9 @@ class BundlePreviewGeometryTests(unittest.TestCase):
         example_pose["bytes"] = len(alternate_raw)
         duplicate_archive = self.root / "cover-example-render.zip"
         with zipfile.ZipFile(duplicate_archive, "w", zipfile.ZIP_DEFLATED) as output:
-            output.writestr("manifest.json", json.dumps(manifest, separators=(",", ":")))
+            output.writestr(
+                "manifest.json", json.dumps(manifest, separators=(",", ":"))
+            )
             for name, raw in members.items():
                 output.writestr(name, raw)
         with self.assertRaisesRegex(

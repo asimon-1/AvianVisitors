@@ -54,29 +54,51 @@ def get_this_weeks_count_for(sci_name):
 
 def get_summary():
     total_count = get_record("SELECT COUNT(*) as total_count FROM detections")
-    todays_count = get_record("SELECT COUNT(*) as todays_count FROM detections WHERE Date == DATE('now', 'localtime')")
-    hour_count = get_record("SELECT COUNT(*) as hour_count FROM detections "
-                            "WHERE Date == Date('now', 'localtime') AND TIME >= TIME('now', 'localtime', '-1 hour')")
-    todays_species_tally = get_record("SELECT COUNT(DISTINCT(Sci_Name)) as todays_species_tally FROM detections WHERE Date == Date('now','localtime')")
-    species_tally = get_record("SELECT COUNT(DISTINCT(Sci_Name)) as species_tally FROM detections")
+    todays_count = get_record(
+        "SELECT COUNT(*) as todays_count FROM detections WHERE Date == DATE('now', 'localtime')"
+    )
+    hour_count = get_record(
+        "SELECT COUNT(*) as hour_count FROM detections "
+        "WHERE Date == Date('now', 'localtime') AND TIME >= TIME('now', 'localtime', '-1 hour')"
+    )
+    todays_species_tally = get_record(
+        "SELECT COUNT(DISTINCT(Sci_Name)) as todays_species_tally FROM detections WHERE Date == Date('now','localtime')"
+    )
+    species_tally = get_record(
+        "SELECT COUNT(DISTINCT(Sci_Name)) as species_tally FROM detections"
+    )
 
-    summary = {**total_count, **todays_count, **hour_count, **todays_species_tally, **species_tally}
+    summary = {
+        **total_count,
+        **todays_count,
+        **hour_count,
+        **todays_species_tally,
+        **species_tally,
+    }
     return summary
 
 
 def get_species_by(sort_by=None, date=None):
     where = "" if date is None else f'WHERE Date == "{date}"'
     if sort_by == "occurrences":
-        select_sql = (f"SELECT Date, Time, File_Name, Com_Name, Sci_Name, COUNT(*) as Count, MAX(Confidence) as MaxConfidence "
-                      f"FROM detections {where} GROUP BY Sci_Name ORDER BY COUNT(*) DESC;")
+        select_sql = (
+            f"SELECT Date, Time, File_Name, Com_Name, Sci_Name, COUNT(*) as Count, MAX(Confidence) as MaxConfidence "
+            f"FROM detections {where} GROUP BY Sci_Name ORDER BY COUNT(*) DESC;"
+        )
     elif sort_by == "confidence":
-        select_sql = (f"SELECT Date, Time, File_Name, Com_Name, Sci_Name, COUNT(*) as Count, MAX(Confidence) as MaxConfidence "
-                      f"FROM detections {where} GROUP BY Sci_Name ORDER BY MAX(Confidence) DESC;")
+        select_sql = (
+            f"SELECT Date, Time, File_Name, Com_Name, Sci_Name, COUNT(*) as Count, MAX(Confidence) as MaxConfidence "
+            f"FROM detections {where} GROUP BY Sci_Name ORDER BY MAX(Confidence) DESC;"
+        )
     elif sort_by == "date":
-        select_sql = (f"SELECT Date, Time, File_Name, Com_Name, Sci_Name, COUNT(*) as Count, MAX(Confidence) as MaxConfidence "
-                      f"FROM detections {where} GROUP BY Sci_Name ORDER BY MIN(Date) DESC, Time DESC;")
+        select_sql = (
+            f"SELECT Date, Time, File_Name, Com_Name, Sci_Name, COUNT(*) as Count, MAX(Confidence) as MaxConfidence "
+            f"FROM detections {where} GROUP BY Sci_Name ORDER BY MIN(Date) DESC, Time DESC;"
+        )
     else:
-        select_sql = (f"SELECT Date, Time, File_Name, Com_Name, Sci_Name, COUNT(*) as Count, MAX(Confidence) as MaxConfidence "
-                      f"FROM detections {where} GROUP BY Sci_Name ORDER BY Com_Name ASC;")
+        select_sql = (
+            f"SELECT Date, Time, File_Name, Com_Name, Sci_Name, COUNT(*) as Count, MAX(Confidence) as MaxConfidence "
+            f"FROM detections {where} GROUP BY Sci_Name ORDER BY Com_Name ASC;"
+        )
     records = get_records(select_sql)
     return records

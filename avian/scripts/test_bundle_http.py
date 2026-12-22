@@ -36,7 +36,9 @@ class AttackerHandler(QuietHandler):
 
 
 class BundleHttpTests(unittest.TestCase):
-    def test_redirect_receiver_never_gets_validation_publish_or_openai_credentials(self):
+    def test_redirect_receiver_never_gets_validation_publish_or_openai_credentials(
+        self,
+    ):
         attacker = ThreadingHTTPServer(("127.0.0.1", 0), AttackerHandler)
         attacker.seen = []
         redirect = ThreadingHTTPServer(("127.0.0.1", 0), RedirectHandler)
@@ -65,7 +67,8 @@ class BundleHttpTests(unittest.TestCase):
             with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
                 for headers in credential_sets:
                     request = urllib.request.Request(
-                        f"http://127.0.0.1:{redirect.server_port}/exact", headers=headers
+                        f"http://127.0.0.1:{redirect.server_port}/exact",
+                        headers=headers,
                     )
                     with self.assertRaises(urllib.error.HTTPError) as failure:
                         bundle_http.urlopen(request, timeout=2)

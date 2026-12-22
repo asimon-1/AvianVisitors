@@ -5,6 +5,7 @@ This credential-bearing program never opens an archive and never imports or
 invokes an image decoder. All image derivation happens in the preceding
 secret-free publication materializer.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -41,7 +42,11 @@ class PublicationError(RuntimeError):
 
 
 def request_json(
-    url: str, key: str, method: str, body: bytes, content_type: str,
+    url: str,
+    key: str,
+    method: str,
+    body: bytes,
+    content_type: str,
     attempt: str | None = None,
 ) -> dict:
     headers = {
@@ -60,7 +65,9 @@ def request_json(
             raw = response.read(MAX_RESPONSE_BYTES + 1)
     except urllib.error.HTTPError as exc:
         detail = exc.read(4096).decode("utf-8", "replace")
-        raise PublicationError(f"publication API returned HTTP {exc.code}: {detail}") from exc
+        raise PublicationError(
+            f"publication API returned HTTP {exc.code}: {detail}"
+        ) from exc
     except OSError as exc:
         raise PublicationError("publication API could not be reached") from exc
     if len(raw) > MAX_RESPONSE_BYTES:
@@ -103,7 +110,11 @@ def checked_descriptor(
     path = value.get("path")
     digest = value.get("sha256")
     size = value.get("bytes")
-    if path != expected_path or not isinstance(path, str) or str(PurePosixPath(path)) != path:
+    if (
+        path != expected_path
+        or not isinstance(path, str)
+        or str(PurePosixPath(path)) != path
+    ):
         raise PublicationError("publication package has an invalid file path")
     if not isinstance(digest, str) or not SHA256.fullmatch(digest):
         raise PublicationError("publication package has an invalid checksum")
@@ -126,14 +137,27 @@ def load_package(root: Path, submission_id: str) -> dict[str, object]:
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise PublicationError("publication package index is invalid") from exc
     required = {
-        "format", "format_version", "submission_id", "canonicalization",
-        "archive_sha256", "input_manifest_sha256", "publish_manifest_sha256",
-        "object_inventory_sha256", "manifest", "objects", "preview_geometry",
-        "previews", "species", "object_count",
+        "format",
+        "format_version",
+        "submission_id",
+        "canonicalization",
+        "archive_sha256",
+        "input_manifest_sha256",
+        "publish_manifest_sha256",
+        "object_inventory_sha256",
+        "manifest",
+        "objects",
+        "preview_geometry",
+        "previews",
+        "species",
+        "object_count",
     }
     if not isinstance(package, dict) or set(package) != required:
         raise PublicationError("publication package index has an invalid shape")
-    if package.get("format") != FORMAT or package.get("format_version") != FORMAT_VERSION:
+    if (
+        package.get("format") != FORMAT
+        or package.get("format_version") != FORMAT_VERSION
+    ):
         raise PublicationError("publication package format is unsupported")
     if package.get("canonicalization") != CANONICALIZATION:
         raise PublicationError("publication package canonicalization is unsupported")
@@ -162,7 +186,11 @@ def load_package(root: Path, submission_id: str) -> dict[str, object]:
     if package.get("object_count") != len(objects):
         raise PublicationError("publication package object count does not match")
     species = package.get("species")
-    if not isinstance(species, int) or isinstance(species, bool) or not 1 <= species <= 1000:
+    if (
+        not isinstance(species, int)
+        or isinstance(species, bool)
+        or not 1 <= species <= 1000
+    ):
         raise PublicationError("publication package species count is invalid")
 
     object_files: list[tuple[dict[str, object], Path]] = []
@@ -174,14 +202,19 @@ def load_package(root: Path, submission_id: str) -> dict[str, object]:
         if not isinstance(digest, str) or digest in seen:
             raise PublicationError("publication package contains a duplicate object")
         seen.add(digest)
-        object_files.append(checked_descriptor(
-            root, item, f"objects/{digest}.png", MAX_OBJECT_BYTES
-        ))
+        object_files.append(
+            checked_descriptor(root, item, f"objects/{digest}.png", MAX_OBJECT_BYTES)
+        )
 
     geometry_value = package.get("preview_geometry")
-    geometry_digest = geometry_value.get("sha256") if isinstance(geometry_value, dict) else ""
+    geometry_digest = (
+        geometry_value.get("sha256") if isinstance(geometry_value, dict) else ""
+    )
     geometry, geometry_path = checked_descriptor(
-        root, geometry_value, f"preview-geometry/{geometry_digest}.json", MAX_GEOMETRY_BYTES
+        root,
+        geometry_value,
+        f"preview-geometry/{geometry_digest}.json",
+        MAX_GEOMETRY_BYTES,
     )
     previews = package.get("previews")
     if not isinstance(previews, list) or not 1 <= len(previews) <= MAX_PREVIEWS:
@@ -195,9 +228,9 @@ def load_package(root: Path, submission_id: str) -> dict[str, object]:
         if not isinstance(digest, str) or digest in preview_digests:
             raise PublicationError("publication package contains a duplicate preview")
         preview_digests.add(digest)
-        preview_files.append(checked_descriptor(
-            root, item, f"previews/{digest}.png", MAX_PREVIEW_BYTES
-        ))
+        preview_files.append(
+            checked_descriptor(root, item, f"previews/{digest}.png", MAX_PREVIEW_BYTES)
+        )
 
     # Parsing bounded JSON does not invoke an image decoder and binds every
     # derived render to the exact manifest reviewed by the maintainer.
@@ -209,32 +242,45 @@ def load_package(root: Path, submission_id: str) -> dict[str, object]:
     if not isinstance(manifest_json, dict) or not isinstance(geometry_json, dict):
         raise PublicationError("publication package JSON asset is invalid")
     try:
-        manifest_inventory = bundle_inventory_commitment.manifest_inventory(manifest_json)
-        actual_inventory_sha = bundle_inventory_commitment.inventory_sha256(manifest_inventory)
+        manifest_inventory = bundle_inventory_commitment.manifest_inventory(
+            manifest_json
+        )
+        actual_inventory_sha = bundle_inventory_commitment.inventory_sha256(
+            manifest_inventory
+        )
     except bundle_inventory_commitment.InventoryCommitmentError as exc:
-        raise PublicationError("publication manifest object inventory is invalid") from exc
+        raise PublicationError(
+            "publication manifest object inventory is invalid"
+        ) from exc
     if actual_inventory_sha != inventory_sha:
-        raise PublicationError("publication manifest object inventory commitment does not match")
-    manifest_objects = {
-        (item["sha256"], item["bytes"])
-        for item in manifest_inventory
-    }
-    described_objects = {
-        (item[0]["sha256"], item[0]["bytes"])
-        for item in object_files
-    }
-    if len(manifest_objects) != len(manifest_inventory) or manifest_objects != described_objects:
-        raise PublicationError("publication objects do not match the canonical manifest")
+        raise PublicationError(
+            "publication manifest object inventory commitment does not match"
+        )
+    manifest_objects = {(item["sha256"], item["bytes"]) for item in manifest_inventory}
+    described_objects = {(item[0]["sha256"], item[0]["bytes"]) for item in object_files}
+    if (
+        len(manifest_objects) != len(manifest_inventory)
+        or manifest_objects != described_objects
+    ):
+        raise PublicationError(
+            "publication objects do not match the canonical manifest"
+        )
     if geometry_json.get("format") != "avian-bundle-preview-geometry":
         raise PublicationError("publication preview geometry format is invalid")
     if geometry_json.get("format_version") != 1:
         raise PublicationError("publication preview geometry version is invalid")
     if geometry_json.get("source_manifest_sha256") != manifest["sha256"]:
-        raise PublicationError("publication preview geometry is not bound to the manifest")
+        raise PublicationError(
+            "publication preview geometry is not bound to the manifest"
+        )
     cover = geometry_json.get("cover")
     items = geometry_json.get("items")
     order = geometry_json.get("example_order")
-    if not isinstance(cover, dict) or not isinstance(items, dict) or not isinstance(order, list):
+    if (
+        not isinstance(cover, dict)
+        or not isinstance(items, dict)
+        or not isinstance(order, list)
+    ):
         raise PublicationError("publication preview geometry inventory is invalid")
     geometry_renders = {cover.get("render_sha256"), *order}
     if (
@@ -246,7 +292,9 @@ def load_package(root: Path, submission_id: str) -> dict[str, object]:
         raise PublicationError("publication preview inventory does not match geometry")
 
     allowed_files = {
-        "index.json", "manifest.json", geometry["path"],
+        "index.json",
+        "manifest.json",
+        geometry["path"],
         *(entry[0]["path"] for entry in object_files),
         *(entry[0]["path"] for entry in preview_files),
     }
@@ -269,7 +317,11 @@ def load_package(root: Path, submission_id: str) -> dict[str, object]:
 
 
 def upload(
-    base: str, submission_id: str, package_path: Path, key: str, attempt: str,
+    base: str,
+    submission_id: str,
+    package_path: Path,
+    key: str,
+    attempt: str,
 ) -> dict:
     if not ATTEMPT.fullmatch(attempt):
         raise PublicationError("publication attempt token is invalid")
@@ -277,38 +329,65 @@ def upload(
     _, manifest_path = package["manifest"]
     prepared = request_json(
         f"{base}/api/bundles/publication/{submission_id}/manifest",
-        key, "PUT", read_bounded(manifest_path, MAX_MANIFEST_BYTES), "application/json", attempt,
+        key,
+        "PUT",
+        read_bounded(manifest_path, MAX_MANIFEST_BYTES),
+        "application/json",
+        attempt,
     )
     if prepared.get("assets_ready"):
         return request_json(
             f"{base}/api/bundles/publication/{submission_id}/finish",
-            key, "POST", b"{}", "application/json", attempt,
+            key,
+            "POST",
+            b"{}",
+            "application/json",
+            attempt,
         )
     for item, path in package["objects"]:
         request_json(
             f"{base}/api/bundles/publication/{submission_id}/objects/{item['sha256']}.png",
-            key, "PUT", read_bounded(path, MAX_OBJECT_BYTES), "image/png", attempt,
+            key,
+            "PUT",
+            read_bounded(path, MAX_OBJECT_BYTES),
+            "image/png",
+            attempt,
         )
     geometry, geometry_path = package["preview_geometry"]
     request_json(
         f"{base}/api/bundles/publication/{submission_id}/preview-geometry/{geometry['sha256']}.json",
-        key, "PUT", read_bounded(geometry_path, MAX_GEOMETRY_BYTES), "application/json", attempt,
+        key,
+        "PUT",
+        read_bounded(geometry_path, MAX_GEOMETRY_BYTES),
+        "application/json",
+        attempt,
     )
     for item, path in package["previews"]:
         request_json(
             f"{base}/api/bundles/publication/{submission_id}/previews/{item['sha256']}.png",
-            key, "PUT", read_bounded(path, MAX_PREVIEW_BYTES), "image/png", attempt,
+            key,
+            "PUT",
+            read_bounded(path, MAX_PREVIEW_BYTES),
+            "image/png",
+            attempt,
         )
     return request_json(
         f"{base}/api/bundles/publication/{submission_id}/finish",
-        key, "POST", b"{}", "application/json", attempt,
+        key,
+        "POST",
+        b"{}",
+        "application/json",
+        attempt,
     )
 
 
 def confirm(base: str, submission_id: str, key: str) -> dict:
     return request_json(
         f"{base}/api/bundles/publication/{submission_id}/confirm",
-        key, "POST", b"{}", "application/json",
+        key,
+        "POST",
+        b"{}",
+        "application/json",
     )
 
 
@@ -321,7 +400,9 @@ def main() -> int:
     parser.add_argument("--attempt")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    if args.base != "https://avianvisitors.com" and not args.base.startswith("http://127.0.0.1:"):
+    if args.base != "https://avianvisitors.com" and not args.base.startswith(
+        "http://127.0.0.1:"
+    ):
         parser.error("base must be the production service or local loopback HTTP")
     if not SUBMISSION_ID.fullmatch(args.submission_id):
         parser.error("invalid submission identifier")
