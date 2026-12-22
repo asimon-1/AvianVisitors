@@ -213,6 +213,8 @@ def _frame_css(headline_px, eyebrow_px, lowercase, pad_top, pad_side, pad_bottom
         f".gcollage {{ max-width: none !important; }}"
         f".static-head {{ padding: 0 8px 14px !important; }}"
         f".static-head .pre {{ font-size: {eyebrow_px}px !important; }}"
+        ".stage:not(.is-compact) .static-head .pre { height: auto !important;"
+        " max-height: none !important; overflow: visible !important; margin-bottom: 14px !important; }"
         f".static-head h1 {{ font-size: {headline_px}px !important; }}"
         ".gtile-label text { fill: #000 !important; filter: none !important;"
         " font-weight: 400 !important; }"

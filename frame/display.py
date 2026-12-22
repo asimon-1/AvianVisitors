@@ -417,6 +417,15 @@ def obtain_image(cfg, species=None, bundle=None, *, capture=None):
 
 def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     now = time.time()
+    date_scope = ""
+    title = cfg.get("shoot_title")
+    if isinstance(title, str) and "{date}" in title and (
+        cfg["shoot"] or cfg.get("species_source") == "birdweather"
+    ):
+        today = datetime.fromtimestamp(now)
+        date_label = f"{today:%B} {today.day}, {today:%Y}"
+        cfg = {**cfg, "shoot_title": title.replace("{date}", date_label)}
+        date_scope = f"title-date:{date_label}"
     state = load_state(cfg["state"])
     sig = None
     species = None
@@ -434,6 +443,8 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
                 drawable=None if bundle is None else bundle.drawable_slugs,
             )
             scope = birdweather_signature_scope(cfg) if cfg.get("species_source") == "birdweather" else ""
+            if date_scope:
+                scope += f"|{date_scope}"
             sig = signature(species, scope)
             if bundle is not None:
                 sig = hashlib.sha256(
@@ -457,6 +468,8 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         img = fit_panel(obtain_image(cfg, species, bundle, capture=capture))
         if "species" in capture:
             scope = birdweather_signature_scope(cfg) if cfg.get("species_source") == "birdweather" else ""
+            if date_scope:
+                scope += f"|{date_scope}"
             sig = signature(capture["species"], scope)
             if bundle is not None:
                 sig = hashlib.sha256(

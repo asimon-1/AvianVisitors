@@ -28,6 +28,8 @@ hours = 24             # window shown on the frame
 # --- Titles and look (used when this Pi renders, i.e. shoot = true) ----------
 shoot_title = "Avian Visitors"
 shoot_subtitle = "Heard Today"
+# Add {date} to shoot_title to show the current local date, e.g.
+# shoot_title = "Avian Visitors · {date}"
 # Set shoot_title = "" to hide the frame title without hiding bird names.
 bird_names = false       # run `birdframe-names on` to show them
 # shoot_headline_px = 42
