@@ -56,6 +56,7 @@ DEFAULTS = {
     "bird_names": False,
     "mat": 0.0,             # extra global shrink of the content inside the A5 opening
     "opening": 0.7071,      # opening height as a panel fraction; 0.7071 preserves A5
+    "zoom": 1.0,            # enlarge the finished layout around the panel centre
     "rotate": 90,           # 90 or 270 if the frame hangs the other way up
     "saturation": 0.6,
     "panel": "",            # "el133uf1" forces the 13.3" driver if auto() fails
@@ -288,6 +289,18 @@ def mat_and_center(img, mat, opening):
     return canvas
 
 
+def zoom_panel(img, zoom):
+    if isinstance(zoom, bool) or not isinstance(zoom, (int, float)) or not 1 <= zoom <= 2:
+        raise ValueError("zoom must be between 1 and 2")
+    if zoom == 1:
+        return img
+    width, height = img.size
+    enlarged = img.resize((round(width * zoom), round(height * zoom)), Image.LANCZOS)
+    left = (enlarged.width - width) // 2
+    top = (enlarged.height - height) // 2
+    return enlarged.crop((left, top, left + width, top + height))
+
+
 def quantize_spectra6(img):
     pal = Image.new("P", (1, 1))
     flat = [c for ink in SPECTRA6 for c in ink]
@@ -479,6 +492,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         print(f"could not get image: {e}", file=sys.stderr)  # keep last panel image
         return False
     img = mat_and_center(img, cfg["mat"], cfg["opening"])
+    img = zoom_panel(img, cfg["zoom"])
     if preview:
         out = quantize_spectra6(img)
         if mat_box:

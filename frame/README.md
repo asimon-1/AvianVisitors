@@ -77,6 +77,8 @@ Each one enables SPI + I2C, installs the deps and a systemd timer, writes `~/.bi
 
 The default layout matches the A5 opening in the frame listed above. If you use a different mat or a bare panel, set `opening` in `~/.birdframe/config.toml`; `0.7071` preserves the current A5 dimensions, while values up to about `0.98` use more of the panel. This one setting scales a fixed 1:sqrt(2) opening, not width and height independently. For a B5 opening, `0.84` is a useful starting point, but check it against your physical mat.
 
+For a bare panel, set `opening = 1.0` and `zoom = 1.2` in `~/.birdframe/config.toml` to enlarge the entire layout. The zoom range is `1.0` to `2.0`. The image stays centred, and higher values can crop its edges. Keep `opening` at or below `1.0`.
+
 Bird names are off on the frame by default. Turn them on or off at any time; the command saves the preference and requests an immediate refresh:
 
 ```bash
