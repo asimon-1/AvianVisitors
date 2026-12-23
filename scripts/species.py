@@ -31,7 +31,7 @@ if __name__ == "__main__":
     when = (
         datetime.datetime.strptime(args.date, "%Y-%m-%d")
         if args.date
-        else datetime.datetime.today()
+        else datetime.datetime.now(datetime.timezone.utc).astimezone()  # noqa: UP017 - support Python before 3.11
     )
     week = args.week if args.week else birdnet_week(when)
 

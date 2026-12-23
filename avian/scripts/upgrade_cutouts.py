@@ -130,8 +130,7 @@ def read_remote(pi: str, path: str) -> bytes:
     """Read one validated station file without publishing it through Caddy."""
     result = subprocess.run(
         ["ssh", pi, f"cat -- {shlex.quote(path)}"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         check=False,
     )
     if result.returncode != 0:
@@ -180,9 +179,9 @@ def main() -> int:
     try:
         cuts = json.loads(read_remote(pi, f"{base}/cuts.json"))
         if not isinstance(cuts, dict):
-            raise ValueError("cuts.json is not an object")
+            raise TypeError("cuts.json is not an object")
         slugs = sorted(validate_slug(k) for k, v in cuts.items() if v == "chroma")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - report remote read errors.
         print(f"error: could not read cuts.json from {host}: {e}", file=sys.stderr)
         return 1
     if not slugs:
@@ -205,7 +204,7 @@ def main() -> int:
             birefnet_cut(src, out, sess)
             done.append(slug)
             print(f"  [ok] {slug}")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - continue other cutouts.
             failed.append(slug)
             print(f"  [fail] {slug}: {e}", file=sys.stderr)
     if not done:
@@ -223,11 +222,19 @@ def main() -> int:
     cj = tmp / "cuts.json"
     cj.write_text(json.dumps(cuts, indent=0, sort_keys=True) + "\n")
     print(f"pushing {len(done)} cutout(s) to {args.pi}:{stage}/")
-    if subprocess.run(["ssh", pi, f"mkdir -p -- {shlex.quote(stage)}"]).returncode != 0:
+    if (
+        subprocess.run(
+            ["ssh", pi, f"mkdir -p -- {shlex.quote(stage)}"], check=False
+        ).returncode
+        != 0
+    ):
         print("error: ssh mkdir failed", file=sys.stderr)
         return 1
     files = [str(tmp / f"{s}.png") for s in done] + [str(cj)]
-    if subprocess.run(["scp", "-q", *files, f"{pi}:{stage}/"]).returncode != 0:
+    if (
+        subprocess.run(["scp", "-q", *files, f"{pi}:{stage}/"], check=False).returncode
+        != 0
+    ):
         print("error: scp failed", file=sys.stderr)
         return 1
     # The station-side helper owns the complete live mutation transaction: it
@@ -240,7 +247,7 @@ def main() -> int:
         f" && $P avian/scripts/install_upgraded_cutouts.py "
         f"{' '.join(shlex.quote(s) for s in done)}"
     )
-    if subprocess.run(["ssh", pi, remote]).returncode != 0:
+    if subprocess.run(["ssh", pi, remote], check=False).returncode != 0:
         print(
             "error: remote install failed (staged files remain in .upgrade-stage; rerun after fixing)",
             file=sys.stderr,

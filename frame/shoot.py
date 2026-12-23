@@ -279,7 +279,7 @@ def _frame_css(
 def _safe_continue(route):
     try:
         route.continue_()
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 - route may already be closed
         pass
 
 
@@ -330,7 +330,7 @@ def _make_api_handler(floor_frac, window_hours, auth, species=None, capture=None
                     raise RuntimeError(f"recent API returned HTTP {response.status}")
                 data = response.json()
             if not isinstance(data, dict) or not isinstance(data.get("species"), list):
-                raise ValueError("recent API has no species list")
+                raise ValueError("recent API has no species list")  # noqa: TRY004 - malformed response
             if any(
                 not isinstance(s, dict)
                 or not isinstance(s.get("sci"), str)
@@ -352,7 +352,7 @@ def _make_api_handler(floor_frac, window_hours, auth, species=None, capture=None
             route.fulfill(
                 status=200, content_type="application/json", body=json.dumps(data)
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - fulfill the failed browser request
             if capture is not None:
                 capture["error"] = str(e)
             print(f"recent API failed: {e}", file=sys.stderr)
@@ -422,14 +422,13 @@ def _make_cutout_handler(
             if number != "1":
                 slug += "-" + number
             if resolver is not None:
-                if expected_identity is not None:
-                    if any(
-                        key in params and params[key] != [revision]
-                        for key, revision in expected_identity.items()
-                    ):
-                        raise RuntimeError(
-                            "cutout does not match the active bundle selection"
-                        )
+                if expected_identity is not None and any(
+                    key in params and params[key] != [revision]
+                    for key, revision in expected_identity.items()
+                ):
+                    raise RuntimeError(
+                        "cutout does not match the active bundle selection"
+                    )
                 resolved = resolver((params.get("sci") or [""])[0], pose)
                 if resolved is not None:
                     return route.fulfill(path=str(resolved))
@@ -449,7 +448,7 @@ def _make_cutout_handler(
             return route.fulfill(
                 status=404, content_type="text/plain", body="cutout unavailable"
             )
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - record any bundle route failure
             if errors is None:
                 _safe_continue(route)
                 return
@@ -460,7 +459,7 @@ def _make_cutout_handler(
                     content_type="text/plain",
                     body="bundle validation failed",
                 )
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - route may already be closed
                 pass
 
     return handler
@@ -477,7 +476,7 @@ def _make_bundle_assets_handler(provider, errors=None):
                 content_type="application/json; charset=utf-8",
                 body=json.dumps(payload, sort_keys=True, separators=(",", ":")),
             )
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - record any bundle route failure
             if errors is not None:
                 errors.append(str(error))
             try:
@@ -486,7 +485,7 @@ def _make_bundle_assets_handler(provider, errors=None):
                     content_type="application/json; charset=utf-8",
                     body='{"ok":false,"error":"bundle validation failed"}',
                 )
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - route may already be closed
                 pass
 
     return handler
@@ -527,7 +526,7 @@ def _make_js_handler(xbias, ybias, count_exp, pad, label_min_px, auth, misses):
                 content_type="application/javascript; charset=utf-8",
                 body=js,
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - fall back to the original asset
             print(f"apt.js rewrite skipped: {e}", file=sys.stderr)
             _safe_continue(route)
 
@@ -806,7 +805,7 @@ def shoot(
                             raise RuntimeError("unsupported frame paper color")
                     changed = "collage changed during capture"
 
-                    def check_snapshot():
+                    def check_snapshot(changed=changed, ready=ready):
                         # A browser call can deliver an API or integrity failure
                         # after its JavaScript identity result was computed.
                         if observed.get("error") or bundle_errors:
@@ -1058,7 +1057,7 @@ def main():
                 timeout_ms=a.timeout,
                 **look,
             )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - CLI reports capture failure
             print(f"shoot failed: {e}", file=sys.stderr)
             sys.exit(1)
         print(f"wrote {a.out}")
@@ -1092,7 +1091,7 @@ def main():
             password=a.password,
             bird_names=a.bird_names,
         )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - CLI reports capture failure
         print(f"shoot failed: {e}", file=sys.stderr)
         sys.exit(1)
     print(f"wrote {a.out}")

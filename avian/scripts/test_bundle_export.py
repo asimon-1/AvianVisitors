@@ -511,12 +511,14 @@ class BundleExportTests(unittest.TestCase):
                 path.write_bytes(path.read_bytes() + b"changed")
             return value
 
-        with mock.patch.object(exporter, "canonical_png", side_effect=mutate):
-            with self.assertRaisesRegex(
+        with (
+            mock.patch.object(exporter, "canonical_png", side_effect=mutate),
+            self.assertRaisesRegex(
                 exporter.ExportError,
                 "changed (?:before it could be read|during export)",
-            ):
-                self._export()
+            ),
+        ):
+            self._export()
         self.assertFalse((self.root / "bundle.zip").exists())
 
     def test_output_cannot_replace_source_or_taxonomy(self) -> None:
@@ -529,9 +531,11 @@ class BundleExportTests(unittest.TestCase):
 
     def test_source_entry_limit_counts_ignored_entries(self) -> None:
         (self.illustrations / "ignored-a").write_text("x", encoding="utf-8")
-        with mock.patch.object(exporter, "MAX_SOURCE_ENTRIES", 2):
-            with self.assertRaisesRegex(exporter.ExportError, "too many entries"):
-                self._export()
+        with (
+            mock.patch.object(exporter, "MAX_SOURCE_ENTRIES", 2),
+            self.assertRaisesRegex(exporter.ExportError, "too many entries"),
+        ):
+            self._export()
 
     def test_cli_emits_one_bounded_json_result(self) -> None:
         output = self.root / "cli.zip"

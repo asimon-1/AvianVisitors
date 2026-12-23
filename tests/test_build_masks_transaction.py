@@ -92,11 +92,13 @@ class BuildMasksTransactionTest(unittest.TestCase):
         self.assertEqual(self.lock.read_bytes(), b"")
 
     def test_failed_pair_write_stays_invalid_until_complete_rebuild(self) -> None:
-        with self.assertRaisesRegex(RuntimeError, "injected"):
-            with build_masks.table_write_transaction() as transaction:
-                transaction.begin()
-                self.dims.write_text('{"partial":[3,3]}\n', encoding="utf-8")
-                raise RuntimeError("injected")
+        with (
+            self.assertRaisesRegex(RuntimeError, "injected"),
+            build_masks.table_write_transaction() as transaction,
+        ):
+            transaction.begin()
+            self.dims.write_text('{"partial":[3,3]}\n', encoding="utf-8")
+            raise RuntimeError("injected")
         self.assertEqual(self.revision(), build_masks.INVALID_CONTENT_REVISION + "\n")
 
         with build_masks.table_write_transaction() as transaction:
@@ -161,11 +163,13 @@ class BuildMasksTransactionTest(unittest.TestCase):
         replacement = self.illustrations / ".replacement.png"
         replacement.write_bytes(b"newer-update")
         replacement.replace(target)
-        with self.assertRaisesRegex(RuntimeError, "changed while"):
-            with build_masks.included_art_write_transaction(
+        with (
+            self.assertRaisesRegex(RuntimeError, "changed while"),
+            build_masks.included_art_write_transaction(
                 self.illustrations, {target: expected}
-            ):
-                self.fail("stale writer entered its publish section")
+            ),
+        ):
+            self.fail("stale writer entered its publish section")
         self.assertEqual(target.read_bytes(), b"newer-update")
         self.assertEqual(self.revision(), before_revision)
 

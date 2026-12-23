@@ -311,11 +311,6 @@ def table_write_transaction():
             raise RuntimeError("illustration content revision state is missing")
         transaction = TableWriteCommit(revision_state)
         yield transaction
-    except Exception:
-        # A killed/failed writer leaves the explicit invalid marker. Runtime
-        # readers then fail closed until a complete rebuild commits a nonce.
-        raise
-    else:
         if not transaction.started:
             return
         rotate_content_revision(revision_state)

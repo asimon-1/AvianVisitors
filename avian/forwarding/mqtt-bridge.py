@@ -35,7 +35,7 @@ def loop(client: mqtt.Client) -> None:
                 topic = f"{TOPIC_PREFIX}/{slugify(s['sci'])}"
                 client.publish(topic, json.dumps(s), qos=0, retain=False)
                 print(f"published {topic}: {s.get('com')}")
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - keep the polling loop alive.
             print(f"poll error: {e}")
         time.sleep(60)
 

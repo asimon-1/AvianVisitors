@@ -704,15 +704,18 @@ def test_capture_art_import_and_png_decode_from_frame_cwd():
         [
             sys.executable,
             "-c",
-            "import capture_art; from pathlib import Path; "
-            "data=Path('../avian/assets/illustrations/corvus-brachyrhynchos.png').read_bytes(); "
-            "image=capture_art.decode_capture_image(data); "
-            "assert image.width > 0; image.close()",
+            (
+                "import capture_art; from pathlib import Path; "
+                "data=Path('../avian/assets/illustrations/corvus-brachyrhynchos.png').read_bytes(); "
+                "image=capture_art.decode_capture_image(data); "
+                "assert image.width > 0; image.close()"
+            ),
         ],
         cwd=ROOT / "frame",
         capture_output=True,
         text=True,
         timeout=10,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
 

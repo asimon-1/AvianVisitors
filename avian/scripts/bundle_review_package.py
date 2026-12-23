@@ -286,7 +286,7 @@ def main() -> int:
         result = create_review_package(args.archive, args.context, args.output)
     except (manager.BundleError, bundle_submission_check.ClaimMismatch) as exc:
         result = {"ok": False, "error": str(exc)}
-    except Exception:
+    except Exception:  # noqa: BLE001 - CLI always emits a result envelope.
         result = {"ok": False, "error": "bundle sanitization failed unexpectedly"}
     print(json.dumps(result, separators=(",", ":")))
     # Validation failures are data, not workflow failures; the secret-bearing job

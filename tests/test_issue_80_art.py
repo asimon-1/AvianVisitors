@@ -69,7 +69,7 @@ def test_flight_tables_match_the_checked_in_art():
     assert masks[SLUG]["h"] == 91
 
     bits = base64.b64decode(masks[SLUG]["bits"], validate=True)
-    assert sum(bin(byte).count("1") for byte in bits) == 3330
+    assert sum((byte).bit_count() for byte in bits) == 3330
     assert hashlib.sha256(bits).hexdigest() == MASK_BITS_SHA256
 
 

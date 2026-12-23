@@ -208,13 +208,12 @@ def write_png(path, a, levels=LEVELS):
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 4, 3, 0, 0, 0))
         + chunk(b"PLTE", b"\xff\xff\xff" * levels)
-        + chunk(
-            b"tRNS", bytes(int(round(i * 255 / (levels - 1))) for i in range(levels))
-        )
+        + chunk(b"tRNS", bytes(round(i * 255 / (levels - 1)) for i in range(levels)))
         + chunk(b"IDAT", zlib.compress(raw, 9))
         + chunk(b"IEND", b"")
     )
-    open(path, "wb").write(png)
+    with open(path, "wb") as output:
+        output.write(png)
     return len(png)
 
 
@@ -226,10 +225,12 @@ if __name__ == "__main__":
     a, ndots = build()
     p = out + "/stats-press.png"
     n = write_png(p, a)
-    b64 = base64.b64encode(open(p, "rb").read()).decode()
-    open(out + "/stats-press.b64.txt", "w").write(b64)
-    print("stats-press.png  %d x %d  %d alpha levels  %d dots" % (N, N, LEVELS, ndots))
-    print("  on disk       %6d bytes" % n)
-    print("  base64        %6d chars" % len(b64))
-    print("  gzip(base64)  %6d bytes" % len(zlib.compress(b64.encode(), 9)))
-    print("  alpha mean %.4f  std %.4f  max %.4f" % (a.mean(), a.std(), a.max()))
+    with open(p, "rb") as png_file:
+        b64 = base64.b64encode(png_file.read()).decode()
+    with open(out + "/stats-press.b64.txt", "w") as output:
+        output.write(b64)
+    print(f"stats-press.png  {N} x {N}  {LEVELS} alpha levels  {ndots} dots")
+    print(f"  on disk       {n:6d} bytes")
+    print(f"  base64        {len(b64):6d} chars")
+    print(f"  gzip(base64)  {len(zlib.compress(b64.encode(), 9)):6d} bytes")
+    print(f"  alpha mean {a.mean():.4f}  std {a.std():.4f}  max {a.max():.4f}")

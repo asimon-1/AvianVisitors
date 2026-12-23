@@ -71,6 +71,7 @@ class ShiftedDirectoryMigrationTests(unittest.TestCase):
             cwd=cwd,
             env=env,
             preexec_fn=(lambda: os.setuid(run_uid)) if run_uid is not None else None,
+            check=False,
         )
 
     def migrate_with_open(self, open_directory):
@@ -83,7 +84,7 @@ class ShiftedDirectoryMigrationTests(unittest.TestCase):
             ),
             patch.object(os, "open", side_effect=open_directory),
         ):
-            exec(compile(code, str(REFRESH), "exec"), {})
+            exec(compile(code, str(REFRESH), "exec"), {})  # noqa: S102 - execute checked-in migration under patched syscalls
 
     def assert_owner(self, path, uid, gid):
         info = path.lstat()
@@ -290,6 +291,7 @@ class ShiftedDirectoryMigrationTests(unittest.TestCase):
                 capture_output=True,
                 preexec_fn=station_identity,
                 timeout=10,
+                check=False,
             )
 
         self.assertNotEqual(stage().returncode, 0)

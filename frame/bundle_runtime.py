@@ -249,7 +249,7 @@ def _checked_source_url(value: Any) -> str:
         raise BundleError("source URL is invalid", "invalid_manifest")
     try:
         parsed = urllib.parse.urlsplit(value)
-        parsed.port
+        _ = parsed.port
     except ValueError as error:
         raise BundleError("source URL is invalid", "invalid_manifest") from error
     if (
@@ -435,7 +435,7 @@ def _mirror_selection_basis(config: dict[str, Any]) -> dict[str, Any] | None:
         raise BundleError("the station URL is invalid", "invalid_configuration")
     try:
         parsed = urllib.parse.urlsplit(base)
-        parsed.port
+        _ = parsed.port
     except ValueError as error:
         raise BundleError(
             "the station URL is invalid", "invalid_configuration"
@@ -2318,7 +2318,7 @@ def _install(
                 try:
                     _exchange_directories(staging, final)
                     _fsync_dir(final.parent)
-                except Exception:
+                except Exception:  # noqa: BLE001 - preserve both directories on rollback failure
                     # The old directory's location is ambiguous after a failed
                     # rollback; retain both rather than deleting evidence.
                     cleanup_staging = False
@@ -2596,7 +2596,7 @@ def use_many(
                 _save_state(storage, before)
                 try:
                     render()
-                except Exception:
+                except Exception:  # noqa: BLE001, S110 - report the original render failure
                     pass
             raise BundleError(
                 "frame render failed; the previous bundle was restored", "render_failed"
@@ -2629,7 +2629,7 @@ def rollback(
             _save_state(storage, before)
             try:
                 render()
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - report the original render failure
                 pass
             raise BundleError(
                 "frame render failed; the active bundle was restored", "render_failed"
@@ -2815,7 +2815,7 @@ def main() -> int:
         else:
             print(f"avian-bundle: {error}", file=sys.stderr)
         return 1
-    except Exception:
+    except Exception:  # noqa: BLE001 - CLI must produce a structured failure
         if arguments.json:
             sys.stdout.buffer.write(
                 _canonical(

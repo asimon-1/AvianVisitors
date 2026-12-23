@@ -98,7 +98,7 @@ def create_plot(df_plt_today, now, is_top=None):
         1,
         2,
         figsize=(10, height),
-        gridspec_kw=dict(width_ratios=[3, 6]),
+        gridspec_kw={"width_ratios": [3, 6]},
         facecolor=facecolor,
     )
 
@@ -209,7 +209,7 @@ def create_plot(df_plt_today, now, is_top=None):
     plot.set_xticklabels(plot.get_xticklabels(), rotation=0, size=8)
 
     # Set heatmap border
-    for _, spine in plot.spines.items():
+    for spine in plot.spines.values():
         spine.set_visible(True)
 
     plot.set(ylabel=None)

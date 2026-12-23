@@ -344,7 +344,7 @@ def main() -> int:
             result = moderate_archive(
                 args.archive, os.environ.get("OPENAI_API_KEY", ""), args.workers
             )
-    except Exception:
+    except Exception:  # noqa: BLE001 - CLI always emits a result envelope.
         result = {
             "ok": False,
             "model": MODEL,

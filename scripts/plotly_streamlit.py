@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import sys
 from datetime import datetime, timedelta
 from sqlite3 import Connection
 
@@ -106,7 +107,7 @@ df2 = normalise_com_name(df2)
 
 if len(df2) == 0:
     st.info("No data yet. Please come back later.")
-    exit(0)
+    sys.exit(0)
 
 daily = st.sidebar.checkbox(
     "Single Day View",
@@ -289,7 +290,7 @@ def hms_to_dec(t):
 def hms_to_str(t):
     h = t.hour
     m = t.minute
-    return "%02d:%02d" % (h, m)
+    return f"{h:02d}:{m:02d}"
 
 
 if daily is False:
@@ -344,7 +345,7 @@ if daily is False:
             )
 
             fig.update_layout(
-                margin=dict(l=0, r=0, t=50, b=0),
+                margin={"l": 0, "r": 0, "t": 50, "b": 0},
                 yaxis={"categoryorder": "total ascending"},
             )
 
@@ -371,18 +372,18 @@ if daily is False:
                 width=1000,
                 height=500,
                 showlegend=False,
-                polar=dict(
-                    radialaxis=dict(
-                        tickfont_size=font_size,
-                        showticklabels=False,
-                        hoverformat="#%{theta}: <br>Popularity: %{percent} </br> %{r}",
-                    ),
-                    angularaxis=dict(
-                        tickfont_size=font_size,
-                        rotation=-90,
-                        direction="clockwise",
-                        tickmode="array",
-                        tickvals=[
+                polar={
+                    "radialaxis": {
+                        "tickfont_size": font_size,
+                        "showticklabels": False,
+                        "hoverformat": "#%{theta}: <br>Popularity: %{percent} </br> %{r}",
+                    },
+                    "angularaxis": {
+                        "tickfont_size": font_size,
+                        "rotation": -90,
+                        "direction": "clockwise",
+                        "tickmode": "array",
+                        "tickvals": [
                             0,
                             15,
                             35,
@@ -408,7 +409,7 @@ if daily is False:
                             330,
                             345,
                         ],
-                        ticktext=[
+                        "ticktext": [
                             "12am",
                             "1am",
                             "2am",
@@ -434,9 +435,9 @@ if daily is False:
                             "10pm",
                             "11pm",
                         ],
-                        hoverformat="#%{theta}: <br>Popularity: %{percent} </br> %{r}",
-                    ),
-                ),
+                        "hoverformat": "#%{theta}: <br>Popularity: %{percent} </br> %{r}",
+                    },
+                },
             )
 
             daily = pd.crosstab(df5, df5.index.date, dropna=True, margins=True)
@@ -486,18 +487,18 @@ if daily is False:
                     width=1000,
                     height=500,
                     showlegend=False,
-                    polar=dict(
-                        radialaxis=dict(
-                            tickfont_size=font_size,
-                            showticklabels=False,
-                            hoverformat="#%{theta}: <br>Popularity: %{percent} </br> %{r}",
-                        ),
-                        angularaxis=dict(
-                            tickfont_size=font_size,
-                            rotation=-90,
-                            direction="clockwise",
-                            tickmode="array",
-                            tickvals=[
+                    polar={
+                        "radialaxis": {
+                            "tickfont_size": font_size,
+                            "showticklabels": False,
+                            "hoverformat": "#%{theta}: <br>Popularity: %{percent} </br> %{r}",
+                        },
+                        "angularaxis": {
+                            "tickfont_size": font_size,
+                            "rotation": -90,
+                            "direction": "clockwise",
+                            "tickmode": "array",
+                            "tickvals": [
                                 0,
                                 15,
                                 35,
@@ -523,7 +524,7 @@ if daily is False:
                                 330,
                                 345,
                             ],
-                            ticktext=[
+                            "ticktext": [
                                 "12am",
                                 "1am",
                                 "2am",
@@ -549,9 +550,9 @@ if daily is False:
                                 "10pm",
                                 "11pm",
                             ],
-                            hoverformat="#%{theta}: <br>Popularity: %{percent} </br> %{r}",
-                        ),
-                    ),
+                            "hoverformat": "#%{theta}: <br>Popularity: %{percent} </br> %{r}",
+                        },
+                    },
                 )
 
                 daily = pd.crosstab(df5, df5.index.date, dropna=True, margins=True)
@@ -621,7 +622,7 @@ if daily is False:
                         + "/"
                         + recording
                     )
-                except Exception:
+                except Exception:  # noqa: BLE001 - optional recording may be unavailable for many reasons
                     st.info("Recording not available")
 
     else:
@@ -683,12 +684,12 @@ if daily is False:
         number_of_y_ticks = 12
         y_downscale_factor = int(len(saved_time_labels) / number_of_y_ticks)
         fig.update_layout(
-            yaxis=dict(
-                tickmode="array",
-                tickvals=day_hour_freq.columns[::y_downscale_factor],
-                ticktext=saved_time_labels[::y_downscale_factor],
-                nticks=6,
-            )
+            yaxis={
+                "tickmode": "array",
+                "tickvals": day_hour_freq.columns[::y_downscale_factor],
+                "ticktext": saved_time_labels[::y_downscale_factor],
+                "nticks": 6,
+            }
         )
         st.plotly_chart(fig, use_container_width=True)  # , config=config)
 else:
@@ -762,7 +763,7 @@ else:
         ticklen=10000,
         showgrid=True,
     )
-    fig.update_layout(xaxis_ticks="inside", margin=dict(l=0, r=0, t=50, b=0))
+    fig.update_layout(xaxis_ticks="inside", margin={"l": 0, "r": 0, "t": 50, "b": 0})
     st.plotly_chart(fig, use_container_width=True)  # , config=config)
 
 if profile:

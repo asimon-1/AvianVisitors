@@ -21,8 +21,7 @@ class DiagnosticRedactionTests(unittest.TestCase):
             command,
             input=text,
             text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             check=False,
             timeout=10,
         )
@@ -47,8 +46,7 @@ class DiagnosticRedactionTests(unittest.TestCase):
                 str(home),
             ],
             text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             check=False,
             timeout=10,
         )
@@ -401,8 +399,7 @@ class DiagnosticRedactionTests(unittest.TestCase):
                     "AVIAN_DISK_REFRESH_TOKEN": inherited_refresh,
                 },
                 text=True,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
+                capture_output=True,
                 check=False,
                 timeout=30,
             )

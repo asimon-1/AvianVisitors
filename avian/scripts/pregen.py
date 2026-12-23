@@ -555,7 +555,7 @@ def gen_one(
             img.save(buf, format="PNG", optimize=True)
             ref_bytes = buf.getvalue()
             ref_mime = "image/png"
-        except Exception:
+        except Exception:  # noqa: BLE001 - use original image if conversion fails.
             ref_bytes = positive_ref.read_bytes()
             ref_mime = _mime_for(positive_ref)
         parts.append({"text": "IMAGE 1 (positive, target species):"})
@@ -642,7 +642,7 @@ def gen_one(
         except (TimeoutError, urllib.error.URLError) as e:
             if isinstance(e, TimeoutError) or isinstance(e.reason, TimeoutError):
                 # The timed-out request may have already incurred a charge.
-                raise RuntimeError("Gemini image request timed out") from None
+                raise TimeoutError("Gemini image request timed out") from None
             if attempt < 3:
                 time.sleep(backoff)
                 backoff *= 2

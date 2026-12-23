@@ -384,10 +384,6 @@ class FrameDisplayTests(unittest.TestCase):
     def setUpClass(cls):
         cls.birdweather = load_module("birdweather", FRAME / "birdweather.py")
         modules = {"birdweather": cls.birdweather}
-        if sys.version_info < (3, 11):
-            modules["tomli"] = sys.modules.get(
-                "tomli", types.SimpleNamespace(load=lambda _stream: {})
-            )
         module_patch = mock.patch.dict(sys.modules, modules)
         module_patch.start()
         cls.addClassCleanup(module_patch.stop)

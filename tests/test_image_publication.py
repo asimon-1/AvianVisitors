@@ -154,7 +154,7 @@ def test_readers_keep_complete_old_image_until_production_writer_finishes(
     def run():
         try:
             publish()
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - report any worker failure in the test thread
             failures.append(error)
 
     monkeypatch.setattr(Image.Image, "save", slow_save)
@@ -413,6 +413,7 @@ def test_standalone_pregen_explains_missing_pillow(tmp_path):
         capture_output=True,
         text=True,
         timeout=10,
+        check=False,
     )
     assert result.returncode == 2
     assert "Pillow" in result.stderr
@@ -535,6 +536,7 @@ def test_web_runtime_can_replace_station_owned_group_writable_art(tmp_path):
         extra_groups=[],
         capture_output=True,
         text=True,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     assert path.stat().st_gid == 12002
@@ -572,6 +574,7 @@ def test_station_owner_outside_web_group_can_regenerate_shared_art(tmp_path):
             extra_groups=groups,
             capture_output=True,
             text=True,
+            check=False,
         )
         assert result.returncode == 0, result.stderr
         assert stat.S_IMODE(path.stat().st_mode) == 0o664

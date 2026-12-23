@@ -181,7 +181,7 @@ def write_to_db(file: ParseFileName, detection: Detection):
             con.commit()
             con.close()
             break
-        except BaseException as e:
+        except BaseException as e:  # noqa: BLE001 - preserve retry on all failures
             log.warning("Database busy: %s", e)
             sleep(2)
 
@@ -302,7 +302,7 @@ def bird_weather(file: ParseFileName, detections: [Detection]):
                 buf = io.BytesIO()
                 soundfile.write(buf, data, samplerate, format="FLAC")
                 flac_data = buf.getvalue()
-            except Exception:
+            except Exception:  # noqa: BLE001 - conversion is optional to detection reporting
                 log.error("BirdWeather audio conversion failed")
                 return result
 
@@ -397,5 +397,5 @@ def heartbeat():
         try:
             result = requests.get(url=conf["HEARTBEAT_URL"], timeout=10)
             log.info("Heartbeat: %s", result.text)
-        except BaseException as e:
+        except BaseException as e:  # noqa: BLE001 - heartbeat failures must not stop reporting
             log.error("Error during heartbeat: %s", e)

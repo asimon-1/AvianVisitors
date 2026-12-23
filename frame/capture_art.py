@@ -158,8 +158,11 @@ def compose_capture(
                     alpha = Image.new("L", shadow_size)
                     alpha.paste(art.getchannel("A"), (padding, padding))
                     alpha = alpha.filter(ImageFilter.GaussianBlur(blur))
+                    shadow_opacity = shadow["color"][3]
                     alpha = alpha.point(
-                        lambda value: round(value * shadow["color"][3] / 255)
+                        lambda value, opacity=shadow_opacity: round(
+                            value * opacity / 255
+                        )
                     )
                     layer = Image.new("RGBA", shadow_size, tuple(shadow["color"]))
                     layer.putalpha(alpha)

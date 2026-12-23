@@ -44,7 +44,7 @@ def read_json(path: Path, maximum: int) -> dict:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RuntimeError("canonical package JSON is invalid") from exc
     if not isinstance(value, dict):
-        raise RuntimeError("canonical package JSON is invalid")
+        raise TypeError("canonical package JSON is invalid")
     return value
 
 
@@ -320,7 +320,7 @@ def main() -> int:
         )
         print(json.dumps(result, separators=(",", ":")))
         return 0
-    except RuntimeError as exc:
+    except (RuntimeError, TypeError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)[:240]}, separators=(",", ":")))
         return 1
 

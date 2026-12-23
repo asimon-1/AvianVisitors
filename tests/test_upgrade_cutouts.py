@@ -78,9 +78,11 @@ class UpgradeCutoutsTest(unittest.TestCase):
 
     def test_ssh_read_failure_is_not_silent(self) -> None:
         completed = subprocess.CompletedProcess([], 1, stdout=b"", stderr=b"missing")
-        with mock.patch.object(MODULE.subprocess, "run", return_value=completed):
-            with self.assertRaisesRegex(RuntimeError, "missing"):
-                MODULE.read_remote("bird@birdnet.local", "BirdNET-Pi/missing")
+        with (
+            mock.patch.object(MODULE.subprocess, "run", return_value=completed),
+            self.assertRaisesRegex(RuntimeError, "missing"),
+        ):
+            MODULE.read_remote("bird@birdnet.local", "BirdNET-Pi/missing")
 
     def test_remote_command_delegates_every_live_move_to_locked_helper(self) -> None:
         source = SCRIPT.read_text(encoding="utf-8")
@@ -155,8 +157,9 @@ class InstallUpgradedCutoutsTest(unittest.TestCase):
             ),
             mock.patch.object(INSTALLER, "run_mask_builder") as builder,
         ):
-            with self.assertRaisesRegex(OSError, "power loss"):
-                INSTALLER.install(["first-bird", "second-bird"])
+            self.assertRaisesRegex(
+                OSError, "power loss", INSTALLER.install, ["first-bird", "second-bird"]
+            )
         builder.assert_not_called()
         self.assertTrue((self.illustrations / "first-bird.png").exists())
         self.assertEqual(
@@ -179,9 +182,7 @@ class InstallUpgradedCutoutsTest(unittest.TestCase):
         def invoke() -> None:
             try:
                 INSTALLER.install(["first-bird"])
-            except (
-                BaseException
-            ) as exc:  # pragma: no cover - assertion below reports it
+            except BaseException as exc:  # noqa: BLE001 - report any worker failure in the test thread
                 result.append(exc)
             else:
                 result.append(None)

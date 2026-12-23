@@ -57,6 +57,7 @@ def _generate(missing, key):
     r = subprocess.run(
         [sys.executable, os.path.join(SCRIPTS, "pregen.py"), "--stdin"],
         input=lines,
+        check=False,
         text=True,
         env=env,
     )
@@ -77,13 +78,17 @@ def _generate(missing, key):
         return 1
 
     print(f"\nCutting the cream ground off {len(made)} new illustrations (rembg)...")
-    c = subprocess.run([sys.executable, os.path.join(SCRIPTS, "cutout.py")] + made)
+    c = subprocess.run(
+        [sys.executable, os.path.join(SCRIPTS, "cutout.py")] + made, check=False
+    )
     if c.returncode != 0:
         print("cutout failed; not rebuilding masks", file=sys.stderr)
         return c.returncode
 
     print("\nRebuilding the collage masks so the new birds become drawable...")
-    b = subprocess.run([sys.executable, os.path.join(SCRIPTS, "build_masks.py")])
+    b = subprocess.run(
+        [sys.executable, os.path.join(SCRIPTS, "build_masks.py")], check=False
+    )
     if b.returncode != 0:
         return b.returncode
     print(
@@ -128,7 +133,7 @@ def main():
             have, missing = birdweather.coverage_for_station(a.station_id, a.sample)
         else:
             have, missing = birdweather.coverage_for_zip(a.zip, a.country, a.sample)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - report lookup failure to the caller
         print(f"coverage lookup for {source_name} failed ({e})", file=sys.stderr)
         return 1
     total = len(have) + len(missing)

@@ -341,7 +341,7 @@ def checked_source_url(value: Any) -> str:
         parsed = urllib.parse.urlsplit(value)
         # Accessing port also rejects malformed and out-of-range ports while
         # deliberately allowing valid HTTPS portfolio URLs on custom ports.
-        parsed.port
+        _port = parsed.port
     except ValueError as exc:
         raise BundleError("source URL is invalid", "invalid_url") from exc
     if (
@@ -2146,7 +2146,7 @@ def mask_geometry(raw: bytes, slug: str) -> tuple[list[int], dict[str, Any]]:
                 offset += os.write(write_descriptor, output[offset:])
             os.close(write_descriptor)
             os._exit(0)
-        except BaseException:
+        except BaseException:  # noqa: BLE001 - forked child must exit on any failure.
             os._exit(70)
 
     os.close(write_descriptor)
@@ -2302,7 +2302,7 @@ def woodblock_catalog_base(catalog: dict, pack: dict) -> dict | None:
 def cached_woodblock_base(
     pin: tuple[str, int], installed: list[dict] | None = None
 ) -> bytes | None:
-    digest, size = pin
+    digest, _size = pin
     for item in installed_records() if installed is None else installed:
         directory = pack_directory(item["reference"])
         try:
@@ -4583,7 +4583,7 @@ def job_running(job: dict[str, Any]) -> bool:
     if job["state"] not in {"queued", "running"}:
         return False
     try:
-        updated = dt.datetime.fromisoformat(job["updated_at"].replace("Z", "+00:00"))
+        updated = dt.datetime.fromisoformat(job["updated_at"])
     except (ValueError, AttributeError):
         return True
     return (dt.datetime.now(dt.UTC) - updated).total_seconds() <= JOB_STALE_SECONDS

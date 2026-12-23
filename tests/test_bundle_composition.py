@@ -180,7 +180,7 @@ class BundleCompositionTests(unittest.TestCase):
     def test_queued_use_pins_order_and_activates_the_union(self):
         self.publish_pair()
         with mock.patch.object(manager.subprocess, "Popen"):
-            accepted = manager.enqueue(
+            manager.enqueue(
                 "use",
                 self.second.pack_id,
                 "",

@@ -309,7 +309,7 @@ def normalize_ai_review(value: object, objects: int) -> dict:
         ):
             raise ValueError
         if not isinstance(style, dict):
-            raise ValueError
+            raise TypeError
         name_fit = style.get("name_fit")
         consistency = style.get("consistency")
         if name_fit not in {"apt", "uncertain", "mismatch"}:
@@ -392,7 +392,7 @@ def normalize_ai_review(value: object, objects: int) -> dict:
         normalized_flags = []
         for item in flags:
             if not isinstance(item, dict):
-                raise ValueError
+                raise TypeError
             file = exact_illustration_path(item.get("file"))
             code = item.get("code")
             confidence = item.get("confidence")
@@ -674,7 +674,7 @@ def main() -> int:
     try:
         result = json.loads(args.validation.read_text(encoding="utf-8"))
         if not isinstance(result, dict):
-            raise ValueError("validator result is not an object")
+            raise TypeError("validator result is not an object")
         context = (
             json.loads(args.context.read_text(encoding="utf-8"))
             if args.context
@@ -693,7 +693,7 @@ def main() -> int:
         else:
             ai_review = None
         report = build_report(args.archive, result, context, moderation, ai_review)
-    except Exception:
+    except Exception:  # noqa: BLE001 - CLI always emits a report.
         report = {
             "ok": False,
             "summary": {},

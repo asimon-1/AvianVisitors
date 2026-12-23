@@ -42,7 +42,7 @@ def _http_url(value):
     try:
         parts = urlsplit(value)
         host = parts.hostname
-        parts.port
+        _ = parts.port
     except ValueError:
         return False
     return parts.scheme in ("http", "https") and bool(host)

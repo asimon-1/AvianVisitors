@@ -42,7 +42,7 @@ class TestAppriseNotifications(unittest.TestCase):
             cur.execute(sql, ["Myiarchus crinitus", "Great Crested Flycatcher", today])
             conn.commit()
 
-        except Exception as e:
+        except sqlite3.Error as e:
             print(e)
         finally:
             if conn:

@@ -81,7 +81,9 @@ sudo() {{ shift 2; command "$@"; }}
 systemctl() {{ [ "$1" = daemon-reload ]; }}
 {body}
 """
-    return subprocess.run(["bash", "-c", script], text=True, capture_output=True)
+    return subprocess.run(
+        ["bash", "-c", script], text=True, capture_output=True, check=False
+    )
 
 
 def test_phpsysinfo_install_rerun_preserves_local_checkout(tmp_path):
@@ -191,6 +193,7 @@ def test_root_runtime_smoke_refuses_execution_without_opt_in():
         env=env,
         text=True,
         capture_output=True,
+        check=False,
     )
     assert result.returncode != 0
     assert "refusing generation runtime smoke" in result.stderr

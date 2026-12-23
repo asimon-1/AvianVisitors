@@ -182,9 +182,11 @@ class RecordingDeletionTests(unittest.TestCase):
                 raise PermissionError("test filesystem failure")
             return rename(*args, **kwargs)
 
-        with patch.object(deletion.os, "rename", side_effect=fail_second):
-            with self.assertRaises(deletion.DeleteError):
-                self.delete(file=path)
+        with (
+            patch.object(deletion.os, "rename", side_effect=fail_second),
+            self.assertRaises(deletion.DeleteError),
+        ):
+            self.delete(file=path)
         self.assertEqual(len(self.rows()), 1)
         self.assertEqual((self.audio / path).read_bytes(), b"audio")
         self.assertEqual(len(list(self.audio.rglob("*.png"))), 2)
@@ -211,9 +213,11 @@ class RecordingDeletionTests(unittest.TestCase):
             if args[0] != "paths.tmp":
                 raise SystemExit("interrupted before database commit")
 
-        with patch.object(deletion.os, "rename", side_effect=interrupted):
-            with self.assertRaises(SystemExit):
-                self.delete(file=path)
+        with (
+            patch.object(deletion.os, "rename", side_effect=interrupted),
+            self.assertRaises(SystemExit),
+        ):
+            self.delete(file=path)
         self.assertEqual(len(self.rows()), 1)
         self.assertEqual(self.delete(file=path)["files"], 4)
 
@@ -322,9 +326,11 @@ class RecordingDeletionTests(unittest.TestCase):
             if args[0] != "paths.tmp":
                 raise SystemExit("interrupted")
 
-        with patch.object(deletion.os, "rename", side_effect=interrupted):
-            with self.assertRaises(SystemExit):
-                self.delete(file=path)
+        with (
+            patch.object(deletion.os, "rename", side_effect=interrupted),
+            self.assertRaises(SystemExit),
+        ):
+            self.delete(file=path)
 
     def test_recovery_does_not_overwrite_new_recording(self):
         path = self.record()
@@ -352,16 +358,20 @@ class RecordingDeletionTests(unittest.TestCase):
             move(*args, **kwargs)
             raise SystemExit("interrupted during restore")
 
-        with patch.object(deletion, "move_no_replace", side_effect=interrupted):
-            with self.assertRaises(SystemExit):
-                self.delete(file=path)
+        with (
+            patch.object(deletion, "move_no_replace", side_effect=interrupted),
+            self.assertRaises(SystemExit),
+        ):
+            self.delete(file=path)
         self.assertEqual(self.delete(file=path)["files"], 4)
 
     def test_manifest_limit_is_checked_before_moving_files(self):
         path = self.record()
-        with patch.object(deletion, "MAX_MANIFEST_BYTES", 1, create=True):
-            with self.assertRaises(deletion.DeleteError):
-                self.delete(file=path)
+        with (
+            patch.object(deletion, "MAX_MANIFEST_BYTES", 1, create=True),
+            self.assertRaises(deletion.DeleteError),
+        ):
+            self.delete(file=path)
         self.assertEqual((self.audio / path).read_bytes(), b"audio")
         self.assertEqual(len(self.rows()), 1)
 
@@ -386,9 +396,11 @@ class RecordingDeletionTests(unittest.TestCase):
                 holder.symlink_to(outside, target_is_directory=True)
             return open_file(name, *args, **kwargs)
 
-        with patch.object(deletion.os, "open", side_effect=replace_ancestor):
-            with self.assertRaises((OSError, deletion.DeleteError)):
-                self.delete(file=path)
+        with (
+            patch.object(deletion.os, "open", side_effect=replace_ancestor),
+            self.assertRaises((OSError, deletion.DeleteError)),
+        ):
+            self.delete(file=path)
         self.assertTrue(replaced)
         self.assertEqual(target.read_bytes(), b"keep")
         self.assertEqual(len(self.rows()), 1)

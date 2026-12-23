@@ -73,7 +73,7 @@ def station_id(value):
     Keep this aligned with the website's 32-bit station-ID boundary.
     """
     if isinstance(value, bool):
-        raise ValueError("station ID must be a number from 1 through 2147483647")
+        raise ValueError("station ID must be a number from 1 through 2147483647")  # noqa: TRY004
     text = str(value)
     if not re.fullmatch(r"[1-9][0-9]{0,9}", text):
         raise ValueError("station ID must be a number from 1 through 2147483647")
@@ -143,7 +143,7 @@ def geocode(zip_code, country="us", timeout=20):
                 isinstance(hit, list) and len(hit) == 2
             ):  # shape-guard a hand-edited / stale entry
                 return float(hit[0]), float(hit[1])
-    except Exception:
+    except Exception:  # noqa: BLE001 - ignore damaged or stale cache entries
         store = {}
     url = f"{GEOCODER}/{country}/{urllib.parse.quote(zip_code)}"
     req = urllib.request.Request(url, headers={"User-Agent": "AvianVisitors-frame/1.0"})
@@ -157,7 +157,7 @@ def geocode(zip_code, country="us", timeout=20):
         with open(tmp, "w") as f:
             json.dump(store, f)
         os.replace(tmp, _GEO_CACHE)  # atomic, like display.py's state write
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 - cache writes are optional
         pass
     return lat, lon
 
@@ -173,10 +173,10 @@ def top_species(lat, lon, miles, days=7, limit=60, timeout=20):
     """BirdWeather's most-detected species in the box, as [{sci,com,n}]."""
     (ne_lat, ne_lon), (sw_lat, sw_lon) = bbox(lat, lon, miles)
     query = (
-        '{ topSpecies(period: {count: %d, unit: "day"}, '
-        "ne: {lat: %f, lon: %f}, sw: {lat: %f, lon: %f}, limit: %d) "
+        f'{{ topSpecies(period: {{count: {days:d}, unit: "day"}}, '
+        f"ne: {{lat: {ne_lat:f}, lon: {ne_lon:f}}}, "
+        f"sw: {{lat: {sw_lat:f}, lon: {sw_lon:f}}}, limit: {limit:d}) "
         "{ count species { commonName scientificName } } }"
-        % (days, ne_lat, ne_lon, sw_lat, sw_lon, limit)
     )
     rows = (_graphql(query, timeout).get("data") or {}).get("topSpecies") or []
     out = []
@@ -277,8 +277,9 @@ def nearest_stations(lat, lon, n=3, boxes=(50, 150, 400), timeout=20):
     for miles in boxes:
         (ne_lat, ne_lon), (sw_lat, sw_lon) = bbox(lat, lon, miles)
         query = (
-            "{ stations(ne: {lat: %f, lon: %f}, sw: {lat: %f, lon: %f}, first: 200) "
-            "{ nodes { id coords { lat lon } } } }" % (ne_lat, ne_lon, sw_lat, sw_lon)
+            f"{{ stations(ne: {{lat: {ne_lat:f}, lon: {ne_lon:f}}}, "
+            f"sw: {{lat: {sw_lat:f}, lon: {sw_lon:f}}}, first: 200) "
+            "{ nodes { id coords { lat lon } } } }"
         )
         nodes = (
             ((_graphql(query, timeout).get("data") or {}).get("stations") or {}).get(
@@ -304,8 +305,8 @@ def triangulate(lat, lon, n=3, days=7, timeout=20):
     for miles, sid in nearest_stations(lat, lon, n, timeout=timeout):
         weight = 1.0 / max(miles, 1.0)
         query = (
-            '{ topSpecies(stationIds: [%s], period: {count: %d, unit: "day"}, limit: 40) '
-            "{ count species { commonName scientificName } } }" % (sid, days)
+            f'{{ topSpecies(stationIds: [{sid}], period: {{count: {days:d}, unit: "day"}}, limit: 40) '
+            "{ count species { commonName scientificName } } }"
         )
         for row in (
             (_graphql(query, timeout).get("data") or {}).get("topSpecies")
@@ -383,7 +384,7 @@ def ebird_nearby(lat, lon, days=14, key=None, timeout=20):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             observations = json.loads(r.read(5_000_000))
-    except Exception:
+    except Exception:  # noqa: BLE001 - optional eBird fallback
         return []
     tally = {}
     for o in observations:
@@ -705,7 +706,7 @@ if __name__ == "__main__":
                 have, missing = coverage_for_station(a.station_id, a.sample, a.days)
             else:
                 have, missing = coverage_for_zip(a.zip, a.country, a.sample, a.days)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - installer must degrade on lookup failure
             # Never break the installer: no data just means no generation offer.
             print(f"coverage lookup failed: {e}", file=sys.stderr)
             sys.exit(0)

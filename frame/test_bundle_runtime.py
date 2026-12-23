@@ -297,9 +297,11 @@ class FrameBundleRuntimeTests(unittest.TestCase):
             "https://avianvisitors.com:bad/api/bundles/manifests/" + "a" * 64 + ".json",
             " https://avianvisitors.com/",
         ):
-            with self.subTest(selector=selector):
-                with self.assertRaises(bundle_runtime.BundleError):
-                    bundle_runtime.resolve_selector(catalog, selector)
+            with (
+                self.subTest(selector=selector),
+                self.assertRaises(bundle_runtime.BundleError),
+            ):
+                bundle_runtime.resolve_selector(catalog, selector)
 
     def test_vendored_catalog_uses_install_payloads_and_rejects_discovery_urls(
         self,
@@ -727,9 +729,11 @@ class FrameBundleRuntimeTests(unittest.TestCase):
         final = bundle_runtime._pack_dir(self.fixture.root, reference)
         corrupt = b"{}\n"
         (final / "masks.json").write_bytes(corrupt)
-        with mock.patch.object(bundle_runtime, "TABLE_MAX", 10):
-            with self.assertRaises(bundle_runtime.BundleError) as raised:
-                bundle_runtime.use(self.fixture.pack["id"])
+        with (
+            mock.patch.object(bundle_runtime, "TABLE_MAX", 10),
+            self.assertRaises(bundle_runtime.BundleError) as raised,
+        ):
+            bundle_runtime.use(self.fixture.pack["id"])
         self.assertEqual(raised.exception.code, "bundle_too_large")
         self.assertEqual((final / "masks.json").read_bytes(), corrupt)
 

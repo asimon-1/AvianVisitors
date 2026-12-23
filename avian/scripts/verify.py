@@ -232,7 +232,7 @@ def main() -> int:
         sci, com = labels[slug]
         try:
             v = verify_one(api_key, png, sci, com)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - continue verifying other files.
             print(f"  [fail] {png.name}: {e}", file=sys.stderr)
             continue
         if not v:

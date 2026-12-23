@@ -198,13 +198,13 @@ def request_structured(
                 raise RuntimeError("AI advisory response did not complete")
             result = json.loads(response_text(payload))
             if not isinstance(result, dict):
-                raise RuntimeError("AI advisory output is not an object")
+                raise TypeError("AI advisory output is not an object")
             return result
         except urllib.error.HTTPError as exc:
             last_error = exc
             if exc.code not in {408, 409, 429, 500, 502, 503, 504}:
                 break
-        except (OSError, ValueError, RuntimeError) as exc:
+        except (OSError, ValueError, RuntimeError, TypeError) as exc:
             last_error = exc
         if attempt < 3:
             time.sleep(2**attempt)
@@ -315,7 +315,7 @@ def review_package_inventory(review_dir: Path) -> tuple[dict, list[dict], object
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RuntimeError("canonical review package is invalid") from exc
     if not isinstance(index, dict):
-        raise RuntimeError("canonical review package is invalid")
+        raise TypeError("canonical review package is invalid")
     metadata = index.get("metadata")
     items = index.get("items")
     if (
@@ -635,7 +635,7 @@ def ordered_rows(result: dict, count: int, label: str) -> list[dict]:
     by_index = {}
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get("index"), int):
-            raise RuntimeError(f"{label} is malformed")
+            raise TypeError(f"{label} is malformed")
         index = row["index"]
         if index in by_index or not 0 <= index < count:
             raise RuntimeError(f"{label} has invalid indices")
@@ -1352,7 +1352,7 @@ def review_archive(
             preview_dir,
             workers=workers,
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - return a bounded advisory failure.
         return empty_result(
             model, clean_text(exc, 160) or "AI advisory review failed unexpectedly"
         )
@@ -1368,7 +1368,7 @@ def review_package(
 ) -> dict:
     try:
         manifest, items, image_reader, contact = review_package_inventory(review_dir)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - package errors become advisory failures.
         return empty_result(
             model, clean_text(exc, 160) or "AI advisory review failed unexpectedly"
         )
@@ -1387,7 +1387,7 @@ def review_package(
                 )
                 if descriptor is not None:
                     result["contact_sheet"] = descriptor
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - contact sheet is optional.
                 pass
         return result
 
@@ -1407,7 +1407,7 @@ def review_package(
             contact,
             workers,
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - worker errors become advisory failures.
         return failed(clean_text(exc, 160) or "AI advisory review failed unexpectedly")
 
 

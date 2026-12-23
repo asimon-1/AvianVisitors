@@ -162,10 +162,8 @@ def measure_translations(language):
     en_labels = get_language("en")
     labels = get_language(language)
 
-    count = 0
     count_need = 0
     for en, lab in zip(en_labels.items(), labels.items()):
-        count += 1
         if en[1] == lab[1]:
             count_need += 1
 
@@ -193,11 +191,11 @@ def scrape_wikipedia(sci_name, language, failed=None):
     headers = {"Accept-Encoding": "gzip", "User-agent": "BirdNET-Pi"}
     try:
         resp = requests.get(url=url, headers=headers, timeout=10).json()
-    except Exception:
+    except Exception:  # noqa: BLE001 - retry failed HTTP and response parsing alike
         time.sleep(1)
         try:
             resp = requests.get(url=url, headers=headers, timeout=10).json()
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - record any retry failure
             failed.append((language, sci_name, str(e)))
             return
 
@@ -227,12 +225,10 @@ def add_translations(language, failed=None):
     labels = get_language(language)
     labels_updated = get_language(language)
 
-    count = 0
     count_trans = 0
     count_needed = 0
 
-    for en, lab in zip(en_labels.items(), labels.items()):
-        count += 1
+    for count, (en, lab) in enumerate(zip(en_labels.items(), labels.items()), 1):
         if en[1] == lab[1] and " " in en[0]:
             count_needed += 1
             translated = scrape_wikipedia(en[0], language, failed)

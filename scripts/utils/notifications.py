@@ -87,8 +87,8 @@ def sendAppriseNotifications(
 
     settings_dict = get_settings()
     title = html.unescape(settings_dict.get("APPRISE_NOTIFICATION_TITLE"))
-    f = open(APPRISE_BODY, "r")
-    body = f.read()
+    with open(APPRISE_BODY, "r") as body_file:
+        body = body_file.read()
 
     websiteurl = settings_dict.get("BIRDNETPI_URL")
     if websiteurl is None or len(websiteurl) == 0:
@@ -104,7 +104,7 @@ def sendAppriseNotifications(
                 url = f"http://localhost/api/v1/image/{sci_name}"
                 resp = requests.get(url=url, timeout=10).json()
                 images[com_name] = resp["data"]["image_url"]
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001 - image is optional
                 print("IMAGE API ERROR:", e)
         image_url = images.get(com_name, "")
 
@@ -176,16 +176,18 @@ def should_notify(com_name):
     APPRISE_MINIMUM_SECONDS_BETWEEN_NOTIFICATIONS_PER_SPECIES = settings_dict.get(
         "APPRISE_MINIMUM_SECONDS_BETWEEN_NOTIFICATIONS_PER_SPECIES"
     )
-    if APPRISE_MINIMUM_SECONDS_BETWEEN_NOTIFICATIONS_PER_SPECIES != "0":
-        if species_last_notified.get(com_name) is not None:
-            try:
-                if int(time.time()) - species_last_notified[com_name] < int(
-                    APPRISE_MINIMUM_SECONDS_BETWEEN_NOTIFICATIONS_PER_SPECIES
-                ):
-                    return False
-            except Exception as e:
-                print("APPRISE NOTIFICATION EXCEPTION: " + str(e))
+    if (
+        APPRISE_MINIMUM_SECONDS_BETWEEN_NOTIFICATIONS_PER_SPECIES != "0"
+        and species_last_notified.get(com_name) is not None
+    ):
+        try:
+            if int(time.time()) - species_last_notified[com_name] < int(
+                APPRISE_MINIMUM_SECONDS_BETWEEN_NOTIFICATIONS_PER_SPECIES
+            ):
                 return False
+        except Exception as e:  # noqa: BLE001 - invalid settings suppress notifications
+            print("APPRISE NOTIFICATION EXCEPTION: " + str(e))
+            return False
 
     return True
 

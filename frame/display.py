@@ -112,7 +112,7 @@ def fetch_recent(base, hours, timeout, auth=None):
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.loads(r.read(2_000_000))
     if not isinstance(data, dict) or not isinstance(data.get("species"), list):
-        raise ValueError("recent API has no species list")
+        raise ValueError("recent API has no species list")  # noqa: TRY004 - malformed response
     return data["species"]
 
 
@@ -214,7 +214,7 @@ def _paper(img):
 # how much of the panel height it covers; 0.7071 preserves the A5 default.
 def opening_size(opening):
     if isinstance(opening, bool):
-        raise ValueError("opening must be greater than 0 and at most 1")
+        raise ValueError("opening must be greater than 0 and at most 1")  # noqa: TRY004 - config validation
     try:
         opening = float(opening)
     except (TypeError, ValueError) as exc:
@@ -408,7 +408,7 @@ def load_state(path):
     try:
         with open(os.path.expanduser(path)) as f:
             return json.load(f)
-    except Exception:
+    except Exception:  # noqa: BLE001 - discard unreadable or malformed state
         return {"signature": None, "last_refresh": 0}
 
 
@@ -541,7 +541,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         from bundle_runtime import active_bundle
 
         bundle = active_bundle(cfg.get("bundle_root"))
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - keep the prior panel image
         print(f"active bundle validation failed: {error}", file=sys.stderr)
         return False
     if use_signature:
@@ -569,7 +569,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
                         )
                     ).encode()
                 ).hexdigest()[:16]
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - a failed source check is retried later
             print(f"signature fetch failed: {e}", file=sys.stderr)  # treat as no change
     heal_due = now - state.get("last_refresh", 0) >= cfg["heal_hours"] * 3600
     changed = (not use_signature) or (sig is not None and sig != state.get("signature"))
@@ -604,7 +604,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
                         )
                     ).encode()
                 ).hexdigest()[:16]
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - keep the prior panel image
         print(f"could not get image: {e}", file=sys.stderr)  # keep last panel image
         return False
     img = mat_and_center(img, cfg["mat"], cfg["opening"])
@@ -618,7 +618,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         return True
     try:
         push_panel(img, cfg["rotate"], cfg["saturation"], cfg.get("panel", ""))
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - keep the prior panel image
         print(f"panel push failed: {e}", file=sys.stderr)
         return False
     save_state(cfg["state"], sig if sig is not None else state.get("signature"), now)
@@ -668,20 +668,20 @@ def main():
     # and is dropped automatically on exit.
     lock_path = os.path.join(os.path.expanduser(cfg["cache"]), ".render.lock")
     os.makedirs(os.path.dirname(lock_path), exist_ok=True)
-    lock = open(lock_path, "w")
-    try:
-        flags = fcntl.LOCK_EX if args.wait_lock else fcntl.LOCK_EX | fcntl.LOCK_NB
-        fcntl.flock(lock, flags)
-    except OSError:
-        print("another render is in progress; skipping")
-        return 0
-    succeeded = run(
-        cfg,
-        preview=args.preview,
-        force=args.force,
-        use_signature=not args.no_signature,
-        mat_box=args.mat_box,
-    )
+    with open(lock_path, "w") as lock:
+        try:
+            flags = fcntl.LOCK_EX if args.wait_lock else fcntl.LOCK_EX | fcntl.LOCK_NB
+            fcntl.flock(lock, flags)
+        except OSError:
+            print("another render is in progress; skipping")
+            return 0
+        succeeded = run(
+            cfg,
+            preview=args.preview,
+            force=args.force,
+            use_signature=not args.no_signature,
+            mat_box=args.mat_box,
+        )
     return 0 if succeeded else 1
 
 

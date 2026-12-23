@@ -413,7 +413,7 @@ def test_wrong_auth_cannot_replace_previous_capture(shooter, station, tmp_path):
     state.update(auth=True, release_after=0)
     output = tmp_path / "shot.png"
     output.write_bytes(b"last good")
-    with pytest.raises(Exception):
+    with pytest.raises(RuntimeError):
         shooter.shoot(url, str(output), user="user", password="wrong", timeout_ms=3000)
     assert not state["requests"]
     assert output.read_bytes() == b"last good"
@@ -426,7 +426,7 @@ def test_missing_png_rows_preserve_previous_capture(shooter, station, tmp_path):
     output.write_bytes(b"last good")
     output.chmod(0o664)
     previous = output.stat()
-    with pytest.raises(Exception):
+    with pytest.raises(RuntimeError):
         shooter.shoot(url, str(output), timeout_ms=3000)
     assert output.read_bytes() == b"last good"
     assert output.stat().st_mode == previous.st_mode

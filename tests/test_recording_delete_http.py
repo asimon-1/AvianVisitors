@@ -331,6 +331,7 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
                 input=selected,
                 text=True,
                 capture_output=True,
+                check=False,
             ).returncode
 
         with ThreadPoolExecutor(max_workers=2) as pool:
@@ -467,6 +468,7 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
             ["/usr/local/sbin/avian-admin-control", "delete-recordings", "/etc/passwd"],
             capture_output=True,
             text=True,
+            check=False,
         )
         self.assertNotEqual(response.returncode, 0)
         response = subprocess.run(
@@ -479,6 +481,7 @@ class RecordingDeleteHTTPTests(unittest.TestCase):
             input=json.dumps({"file": self.relative}),
             capture_output=True,
             text=True,
+            check=False,
         )
         self.assertNotEqual(response.returncode, 0)
         self.assert_preserved()

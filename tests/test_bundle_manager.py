@@ -335,10 +335,14 @@ class BundleValidationTests(unittest.TestCase):
         rejected = (
             # These are real public-discovery artifacts, deliberately distinct
             # from the official station-install payloads.
-            "https://avianvisitors.com/api/bundles/manifests/"
-            "31fcb450f517acb2ea26b1c559cc3aad1696f583587209bd2a43058d8e6803e1.json",
-            "https://avianvisitors.com/api/bundles/manifests/"
-            "9d071dba2ef81084d483374a13c852785faa64898b9db461e7b28abb4c7d426b.json",
+            (
+                "https://avianvisitors.com/api/bundles/manifests/"
+                "31fcb450f517acb2ea26b1c559cc3aad1696f583587209bd2a43058d8e6803e1.json"
+            ),
+            (
+                "https://avianvisitors.com/api/bundles/manifests/"
+                "9d071dba2ef81084d483374a13c852785faa64898b9db461e7b28abb4c7d426b.json"
+            ),
             self.fixture.pack["manifest"]["url"] + "?download=1",
             "https://example.com/api/bundles/manifests/"
             + self.fixture.manifest_hash
@@ -1685,9 +1689,9 @@ class BundleLifecycleTests(unittest.TestCase):
                 return_value={"f" * 64: bundle_manager.OBJECT_STORE_MAX},
             ),
             mock.patch.object(bundle_manager, "fetch_object") as fetch,
+            self.assertRaises(bundle_manager.BundleError) as raised,
         ):
-            with self.assertRaises(bundle_manager.BundleError) as raised:
-                bundle_manager.install_pack(catalog, pack, job_id)
+            bundle_manager.install_pack(catalog, pack, job_id)
 
         self.assertEqual(raised.exception.code, "storage_limit")
         fetch.assert_not_called()
@@ -1709,9 +1713,9 @@ class BundleLifecycleTests(unittest.TestCase):
                 ),
             ),
             mock.patch.object(bundle_manager, "fetch_object") as fetch,
+            self.assertRaises(bundle_manager.BundleError) as raised,
         ):
-            with self.assertRaises(bundle_manager.BundleError) as raised:
-                bundle_manager.install_pack(catalog, pack, job_id)
+            bundle_manager.install_pack(catalog, pack, job_id)
 
         self.assertEqual(raised.exception.code, "storage_full")
         fetch.assert_not_called()
@@ -1896,9 +1900,11 @@ class BundleLifecycleTests(unittest.TestCase):
         else:
             self.fail(f"unknown hostile lock kind: {kind}")
 
-        with self.assertRaises((bundle_manager.BundleError, OSError)) as raised:
-            with bundle_manager.locked():
-                self.fail("hostile lock unexpectedly opened")
+        with (
+            self.assertRaises((bundle_manager.BundleError, OSError)) as raised,
+            bundle_manager.locked(),
+        ):
+            self.fail("hostile lock unexpectedly opened")
         if isinstance(raised.exception, bundle_manager.BundleError):
             self.assertEqual(raised.exception.code, "unsafe_lock")
         self.assertEqual(target.read_text(encoding="utf-8"), "sentinel\n")

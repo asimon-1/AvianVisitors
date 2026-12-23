@@ -300,6 +300,7 @@ class BundleWorkflowSecurityTests(unittest.TestCase):
             )
             result = subprocess.run(
                 ["/bin/bash", "--noprofile", "--norc"],
+                check=False,
                 input=shell,
                 cwd=root,
                 text=True,

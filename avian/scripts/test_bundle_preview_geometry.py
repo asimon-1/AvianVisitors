@@ -95,7 +95,7 @@ class BundlePreviewGeometryTests(unittest.TestCase):
         first, first_raw, first_renders = preview.build_preview_package(
             archive, manifest, "Corvus brachyrhynchos"
         )
-        second, second_raw, second_renders = preview.build_preview_package(
+        _second, second_raw, second_renders = preview.build_preview_package(
             archive, manifest, "Corvus brachyrhynchos"
         )
         self.assertEqual(first_raw, second_raw)

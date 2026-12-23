@@ -75,7 +75,7 @@ def public_check_once(item):
                 process.kill()
                 process.communicate()
                 raise RuntimeError("Remote object exceeds frozen size")
-        _, error = process.communicate()
+        _, _error = process.communicate()
         if process.returncode:
             raise TransportError("Public artwork transport failed")
         header = headers.read_text().lower()
@@ -189,9 +189,7 @@ def main():
                 "public, max-age=31536000, immutable",
             ]
             for attempt in range(3):
-                result = subprocess.run(
-                    command, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-                )
+                result = subprocess.run(command, capture_output=True, check=False)
                 if result.returncode == 0:
                     break
                 # An uncertain upload may have succeeded. Verify before retrying.

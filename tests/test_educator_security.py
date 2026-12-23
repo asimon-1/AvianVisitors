@@ -236,8 +236,7 @@ class EducatorSecurityTests(unittest.TestCase):
             cwd=ROOT,
             env=environment,
             text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            capture_output=True,
             timeout=10,
             check=False,
         )

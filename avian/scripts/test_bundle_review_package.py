@@ -188,7 +188,7 @@ class BundleReviewPackageTests(unittest.TestCase):
         for extra in (0, 1):
             output = self.root / f"index-boundary-{extra}"
 
-            def padded_index(value, *args, **kwargs):
+            def padded_index(value, *args, extra=extra, **kwargs):
                 serialized = original_dumps(value, *args, **kwargs)
                 if (
                     isinstance(value, dict)

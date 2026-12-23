@@ -306,12 +306,13 @@ def main() -> int:
             mask_environment["AVIAN_GENERATION_LOCK_FD"] = str(generation_lock.fileno())
             r = subprocess.run(
                 [sys.executable, str(HERE / "build_masks.py"), "--add", *slugs],
+                check=False,
                 env=mask_environment,
                 pass_fds=(generation_lock.fileno(),),
             )
             if r.returncode != 0:
                 raise RuntimeError("build_masks --add failed")
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - persist any generation failure.
         write_state(running=False, sci=sci, com=com, ok=False, error=str(e))
         print(f"error: {e}", file=sys.stderr)
         return 1

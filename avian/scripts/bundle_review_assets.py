@@ -23,7 +23,7 @@ MAX_BYTES = 256 * 1024
 
 def validate_descriptor(value: object, data: bytes) -> None:
     if not isinstance(value, dict):
-        raise RuntimeError("review asset descriptor is missing")
+        raise TypeError("review asset descriptor is missing")
     expected_sha = value.get("sha256")
     expected_bytes = value.get("bytes")
     if not isinstance(expected_sha, str) or not SHA256.fullmatch(expected_sha):
@@ -56,7 +56,7 @@ def upload(
         },
     )
     last_error: Exception | None = None
-    for attempt in range(4):
+    for retry in range(4):
         try:
             with bundle_http.urlopen(request, timeout=45) as response:
                 if getattr(response, "status", 200) not in {200, 201, 204}:
@@ -70,8 +70,8 @@ def upload(
                 break
         except (OSError, RuntimeError) as exc:
             last_error = exc
-        if attempt < 3:
-            time.sleep(2**attempt)
+        if retry < 3:
+            time.sleep(2**retry)
     raise RuntimeError("review asset upload failed") from last_error
 
 
@@ -96,7 +96,7 @@ def upload_assets(
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RuntimeError("AI review result could not be read") from exc
     if not isinstance(review, dict):
-        raise RuntimeError("AI review result is malformed")
+        raise TypeError("AI review result is malformed")
 
     targets = []
     flags = review.get("flags", [])
@@ -160,7 +160,7 @@ def main() -> int:
         )
         print(json.dumps(result, separators=(",", ":")))
         return 0
-    except RuntimeError as exc:
+    except (RuntimeError, TypeError) as exc:
         print(json.dumps({"ok": False, "error": str(exc)}, separators=(",", ":")))
         return 1
 

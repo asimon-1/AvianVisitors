@@ -359,14 +359,13 @@ def validate_catalogs(
             raise VerificationError(
                 f"catalog manifest identity is not locked: {payload['authority']}:{payload['id']}"
             )
-        if payload["authority"] == "station-install":
-            if (
-                manifest.get("bytes") != payload["manifest_bytes"]
-                or pack.get("archive_bytes") != payload["object_bytes"]
-            ):
-                raise VerificationError(
-                    f"station catalog byte counts are not locked: {payload['id']}"
-                )
+        if payload["authority"] == "station-install" and (
+            manifest.get("bytes") != payload["manifest_bytes"]
+            or pack.get("archive_bytes") != payload["object_bytes"]
+        ):
+            raise VerificationError(
+                f"station catalog byte counts are not locked: {payload['id']}"
+            )
 
 
 def verify_plain_file(path: Path, digest: str, size: int) -> None:
@@ -399,7 +398,7 @@ def verify_local(
         root = station_root if source["kind"] == "object-tree" else discovery_root
         manifest_path = root / source["manifest"]
         raw = checked_file(manifest_path, MAX_MANIFEST)
-        manifest, items = validate_manifest(raw, payload)
+        _manifest, items = validate_manifest(raw, payload)
         digest = payload["manifest_sha256"]
         add_plan_record(
             plan,

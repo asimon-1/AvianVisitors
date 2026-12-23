@@ -92,7 +92,7 @@ def validate_staged_cuts(path: Path) -> None:
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RuntimeError("staged cuts.json is invalid") from exc
     if not isinstance(value, dict):
-        raise RuntimeError("staged cuts.json is invalid")
+        raise TypeError("staged cuts.json is invalid")
     for slug, kind in value.items():
         if not isinstance(slug, str) or not SLUG_RE.fullmatch(slug) or kind != "chroma":
             raise RuntimeError("staged cuts.json is invalid")
@@ -171,7 +171,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         install(args.slugs)
-    except (OSError, RuntimeError, ValueError) as exc:
+    except (OSError, RuntimeError, ValueError, TypeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0

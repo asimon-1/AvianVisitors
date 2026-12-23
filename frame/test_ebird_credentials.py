@@ -119,6 +119,7 @@ class EbirdCredentialTests(unittest.TestCase):
                 "import birdweather; birdweather.ebird_nearby(37, -122)",
             ],
             cwd=Path(birdweather.__file__).parent,
+            check=False,
             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
             capture_output=True,
             text=True,

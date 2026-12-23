@@ -643,8 +643,10 @@ def test_exact_iberian_release_with_the_nine_reported_base_birds(tmp_path, monke
             [
                 "php",
                 "-r",
-                '$_GET = ["sci"=>$argv[1], "pose"=>$argv[2], "bundle"=>$argv[3], '
-                '"content"=>$argv[4]]; require $argv[5];',
+                (
+                    '$_GET = ["sci"=>$argv[1], "pose"=>$argv[2], "bundle"=>$argv[3], '
+                    '"content"=>$argv[4]]; require $argv[5];'
+                ),
                 name,
                 "1" if pose == "perched" else "2",
                 reference["revision"],

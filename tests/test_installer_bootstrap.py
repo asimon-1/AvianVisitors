@@ -58,6 +58,7 @@ def bootstrap(tmp_path):
             env={**os.environ, "INSTALL_RESULT": str(result)},
             text=True,
             capture_output=True,
+            check=False,
         )
 
     return run, checkout, upstream

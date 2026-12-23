@@ -67,9 +67,9 @@ def allowed_name(name: str) -> bool:
         return True
     if re.fullmatch(r"LICENSES/[A-Za-z0-9._-]{1,100}\.txt", name):
         return True
-    if re.fullmatch(r"illustrations/[a-z0-9]+(?:-[a-z0-9]+)*(?:-2)?\.png", name):
-        return True
-    return False
+    return bool(
+        re.fullmatch(r"illustrations/[a-z0-9]+(?:-[a-z0-9]+)*(?:-2)?\.png", name)
+    )
 
 
 def checked_public_text(
