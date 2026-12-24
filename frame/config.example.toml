@@ -23,6 +23,8 @@ shoot = true
 # bw_since_midnight = true  # ZIP mode only: show detections since local midnight instead of bw_days
 # max_birds_displayed = 0  # midnight ZIP mode: 0 has no total cap; N limits new admissions
 # max_birds_added_per_render = 1  # midnight ZIP mode: add at most N new birds per successful panel update; 0 admits all
+# fifo_rotation = false  # midnight ZIP mode: replace the oldest displayed bird when the cap is full
+# daily_start_hour = 0  # FIFO mode: first daily render at this local hour (0-23)
 # bw_country = "us"    # geocoder country for the ZIP
 # shoot = true         # this Pi renders the collage
 

@@ -499,6 +499,183 @@ class FrameDisplayTests(unittest.TestCase):
         )
         self.assertNotEqual(yesterday, today)
 
+    def test_fifo_selection_admits_once_per_hour_and_rotates_oldest(self):
+        birds = [
+            {"sci": f"Bird {index}", "com": f"Bird {index}", "n": 30 - index}
+            for index in range(14)
+        ]
+        state = {}
+        scope = "today"
+        for hour in range(1, 13):
+            rows, displayed = self.display.select_fifo_species(
+                birds, state, scope, hour, 1, 12
+            )
+            self.assertEqual(
+                [row["sci"] for row in rows], [f"Bird {index}" for index in range(hour)]
+            )
+            state = {"displayed_species": displayed}
+            reordered = list(reversed(birds))
+            rows, same_hour = self.display.select_fifo_species(
+                reordered, state, scope, hour, 1, 12
+            )
+            self.assertEqual(
+                [row["sci"] for row in rows], [f"Bird {index}" for index in range(hour)]
+            )
+            self.assertEqual(same_hour, displayed)
+
+        rows, displayed = self.display.select_fifo_species(
+            birds, state, scope, 13, 1, 12
+        )
+        self.assertEqual(
+            [row["sci"] for row in rows], [f"Bird {index}" for index in range(1, 13)]
+        )
+        state = {"displayed_species": displayed}
+        rows, displayed = self.display.select_fifo_species(
+            birds, state, scope, 14, 1, 12
+        )
+        self.assertEqual(
+            [row["sci"] for row in rows], [f"Bird {index}" for index in range(2, 14)]
+        )
+        state = {"displayed_species": displayed}
+        rows, unchanged = self.display.select_fifo_species(
+            birds[2:14], state, scope, 15, 1, 12
+        )
+        self.assertEqual(
+            [row["sci"] for row in rows], [f"Bird {index}" for index in range(2, 14)]
+        )
+        self.assertEqual(unchanged["slugs"], displayed["slugs"])
+        rows, next_day = self.display.select_fifo_species(
+            birds, state, "tomorrow", 1, 1, 12
+        )
+        self.assertEqual([row["sci"] for row in rows], ["Bird 0"])
+        self.assertEqual(next_day["seen"], ["bird-0"])
+
+    def test_fifo_starts_fresh_when_old_selection_has_no_rotation_state(self):
+        birds = [
+            {"sci": f"Bird {index}", "com": f"Bird {index}", "n": 30 - index}
+            for index in range(25)
+        ]
+        old_state = {
+            "displayed_species": {
+                "scope": "today",
+                "slugs": [f"bird-{index}" for index in range(25)],
+            }
+        }
+        rows, displayed = self.display.select_fifo_species(
+            birds, old_state, "today", 1, 1, 12
+        )
+        self.assertEqual([row["sci"] for row in rows], ["Bird 0"])
+        self.assertEqual(displayed["slugs"], ["bird-0"])
+
+    def test_fifo_preview_and_failed_push_do_not_use_hour(self):
+        birds = [
+            {"sci": name, "com": name, "n": 3 - index}
+            for index, name in enumerate(("Bird A", "Bird B", "Bird C"))
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = pathlib.Path(directory) / "state.json"
+            cfg = self.config(
+                zip="94107",
+                bw_since_midnight=True,
+                fifo_rotation=True,
+                daily_start_hour=1,
+                max_birds_displayed=2,
+                state=str(state_path),
+            )
+            bundle_runtime = types.ModuleType("bundle_runtime")
+            bundle_runtime.active_bundle = lambda _root: None
+            rendered = []
+
+            def obtain(_cfg, species, _bundle, *, capture=None):
+                rendered.append([row["sci"] for row in species])
+                capture["species"] = species
+                return object()
+
+            with (
+                mock.patch.dict(sys.modules, {"bundle_runtime": bundle_runtime}),
+                mock.patch.object(
+                    self.display, "fetch_species", return_value=birds
+                ) as fetch,
+                mock.patch.object(self.display, "obtain_image", side_effect=obtain),
+                mock.patch.object(
+                    self.display, "fit_panel", side_effect=lambda image: image
+                ),
+                mock.patch.object(
+                    self.display, "mat_and_center", side_effect=lambda image, *_: image
+                ),
+                mock.patch.object(
+                    self.display, "zoom_panel", side_effect=lambda image, *_: image
+                ),
+                mock.patch.object(
+                    self.display, "quantize_spectra6", return_value=mock.Mock()
+                ),
+                mock.patch.object(
+                    self.display,
+                    "push_panel",
+                    side_effect=[None, None, RuntimeError("panel"), None, None, None],
+                ) as push,
+                mock.patch.object(
+                    self.display.time,
+                    "time",
+                    side_effect=[
+                        datetime(2026, 12, 22, 0, 30).timestamp(),
+                        datetime(2026, 12, 22, 1).timestamp(),
+                        datetime(2026, 12, 22, 1, 20).timestamp(),
+                        datetime(2026, 12, 22, 1, 30).timestamp(),
+                        datetime(2026, 12, 22, 2).timestamp(),
+                        datetime(2026, 12, 22, 2, 20).timestamp(),
+                        datetime(2026, 12, 22, 2, 40).timestamp(),
+                        datetime(2026, 12, 22, 3).timestamp(),
+                    ],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                self.assertTrue(self.display.run(cfg, force=True))
+                fetch.assert_not_called()
+                self.assertFalse(state_path.exists())
+                self.assertTrue(self.display.run(cfg, force=True))
+                self.assertTrue(self.display.run(cfg, force=True))
+                self.assertTrue(
+                    self.display.run(
+                        cfg,
+                        force=True,
+                        preview=str(pathlib.Path(directory) / "preview.png"),
+                    )
+                )
+                self.assertFalse(self.display.run(cfg, force=True))
+                self.assertTrue(self.display.run(cfg, force=True))
+                self.assertTrue(self.display.run(cfg, force=True))
+                self.assertTrue(self.display.run(cfg, force=True))
+            self.assertEqual(
+                rendered,
+                [
+                    ["Bird A"],
+                    ["Bird A"],
+                    ["Bird A"],
+                    ["Bird A", "Bird B"],
+                    ["Bird A", "Bird B"],
+                    ["Bird A", "Bird B"],
+                    ["Bird B", "Bird C"],
+                ],
+            )
+            self.assertEqual(push.call_count, 6)
+            saved = self.display.load_state(str(state_path))["displayed_species"]
+            self.assertEqual(saved["slugs"], ["bird-b", "bird-c"])
+            self.assertEqual(saved["last_added_hour"], 3)
+
+    def test_fifo_settings_validation(self):
+        for key, value in (
+            ("fifo_rotation", 1),
+            ("daily_start_hour", True),
+            ("daily_start_hour", -1),
+            ("daily_start_hour", 24),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                self.display.fifo_settings(self.config(**{key: value}))
+        with self.assertRaises(ValueError):
+            self.display.fifo_settings(self.config(fifo_rotation=True))
+
     def test_midnight_frame_keeps_earlier_species_and_resets_next_day(self):
         import contextlib
 

@@ -55,6 +55,8 @@ DEFAULTS = {
     "bw_since_midnight": False,  # ZIP mode: only today's dated BirdWeather detections
     "max_birds_displayed": 0,
     "max_birds_added_per_render": 1,
+    "fifo_rotation": False,
+    "daily_start_hour": 0,
     "bw_country": "us",  # geocoder country for the ZIP
     "hours": 24,
     "image": "",  # local PNG written by the shooter
@@ -538,6 +540,65 @@ def max_birds_added_per_render(cfg):
     return value
 
 
+def fifo_settings(cfg):
+    enabled = cfg["fifo_rotation"]
+    hour = cfg["daily_start_hour"]
+    if type(enabled) is not bool:
+        raise ValueError("fifo_rotation must be a boolean")
+    if type(hour) is not int or not 0 <= hour <= 23:
+        raise ValueError("daily_start_hour must be an integer from 0 to 23")
+    if enabled and not (
+        cfg.get("species_source") == "birdweather" and cfg.get("bw_since_midnight")
+    ):
+        raise ValueError("fifo_rotation requires BirdWeather since-midnight mode")
+    return enabled, hour
+
+
+def select_fifo_species(species, state, scope, hour, max_new, max_total):
+    """Return today's queue and the state to commit after the panel succeeds."""
+    saved = state.get("displayed_species")
+    if (
+        not isinstance(saved, dict)
+        or saved.get("scope") != scope
+        or saved.get("fifo_rotation") is not True
+    ):
+        saved = {}
+    by_slug = {slugify(row["sci"]): row for row in species}
+    queue = []
+    old_slugs = saved.get("slugs")
+    for slug in old_slugs if isinstance(old_slugs, list) else []:
+        if isinstance(slug, str) and slug in by_slug and slug not in queue:
+            queue.append(slug)
+    old_seen = saved.get("seen")
+    seen = []
+    for slug in old_seen if isinstance(old_seen, list) else []:
+        if isinstance(slug, str) and slug not in seen:
+            seen.append(slug)
+    for slug in queue:
+        if slug not in seen:
+            seen.append(slug)
+    last_hour = saved.get("last_added_hour")
+    if last_hour != hour:
+        available = [slug for slug in by_slug if slug not in queue]
+        fresh = [slug for slug in available if slug not in seen]
+        candidates = fresh or available
+        limit = max_new or len(candidates)
+        for slug in candidates[:limit]:
+            queue.append(slug)
+            if slug not in seen:
+                seen.append(slug)
+            if max_total and len(queue) > max_total:
+                queue.pop(0)
+            last_hour = hour
+    return [by_slug[slug] for slug in queue], {
+        "scope": scope,
+        "fifo_rotation": True,
+        "slugs": queue,
+        "seen": seen,
+        "last_added_hour": last_hour,
+    }
+
+
 def select_midnight_species(species, state, scope, max_new, max_total):
     saved = state.get("displayed_species")
     previous = (
@@ -683,6 +744,7 @@ def obtain_image(cfg, species=None, bundle=None, *, capture=None):
 
 def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     now = time.time()
+    fifo_rotation, daily_start_hour = fifo_settings(cfg)
     midnight_mode = cfg.get("species_source") == "birdweather" and cfg.get(
         "bw_since_midnight"
     )
@@ -690,6 +752,9 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     max_new_birds = max_birds_added_per_render(cfg) if midnight_mode else 0
     if midnight_mode:
         cfg = {**cfg, "_bw_now": datetime.fromtimestamp(now)}
+        if fifo_rotation and cfg["_bw_now"].hour < daily_start_hour:
+            print("before daily start hour; skip")
+            return True
     date_scope = ""
     title = cfg.get("shoot_title")
     if (
@@ -713,6 +778,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         return False
     midnight_scope = None
     midnight_species = None
+    fifo_displayed = None
     radius_info = {}
     if use_signature or midnight_mode:
         try:
@@ -762,9 +828,23 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
                     "radius": radius_info.get("miles") or minimum_radius or 15,
                     "species": species,
                 }
-                species = select_midnight_species(
-                    species, selection_state, midnight_scope, max_new_birds, max_birds
-                )
+                if fifo_rotation:
+                    species, fifo_displayed = select_fifo_species(
+                        species,
+                        selection_state,
+                        midnight_scope,
+                        cfg["_bw_now"].hour,
+                        max_new_birds,
+                        max_birds,
+                    )
+                else:
+                    species = select_midnight_species(
+                        species,
+                        selection_state,
+                        midnight_scope,
+                        max_new_birds,
+                        max_birds,
+                    )
             scope = (
                 midnight_scope or birdweather_signature_scope(cfg)
                 if cfg.get("species_source") == "birdweather"
@@ -803,6 +883,10 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
             return True
         print("refresh:", "changed" if changed else "heal")
 
+    if fifo_rotation and not species:
+        print("no birds available; skip")
+        return True
+
     try:
         capture = {}
         img = fit_panel(obtain_image(cfg, species, bundle, capture=capture))
@@ -835,7 +919,9 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     extra_state = (
         {
             "midnight_species": midnight_species,
-            "displayed_species": {
+            "displayed_species": fifo_displayed
+            if fifo_rotation
+            else {
                 "scope": midnight_scope,
                 "slugs": [
                     slugify(row["sci"]) for row in capture.get("species", species)
