@@ -561,30 +561,45 @@ query FrameToday($after: String, $period: InputDuration!) {
     return sorted(found.values(), key=lambda item: -item["n"])
 
 
+MIDNIGHT_RADII = (15, 30, 50)
+
+
 def species_for_zip_since_midnight(
     zip_code,
     country="us",
     target=10,
-    radii=(15, 30, 50),
+    radii=MIDNIGHT_RADII,
     apt_js=APT_JS,
     timeout=20,
     drawable=None,
     today=None,
+    minimum_radius=None,
+    radius_info=None,
+    required_slugs=None,
 ):
     """Drawable BirdWeather detections dated today near a ZIP, with no older fallback."""
+    if minimum_radius is not None and minimum_radius not in radii:
+        raise ValueError("minimum_radius must be one of the search radii")
     today = today or datetime.now()
     lat, lon = geocode(zip_code, country, timeout)
     have = drawable_slugs(apt_js) if drawable is None else frozenset(drawable)
+    required = frozenset(required_slugs or ()) & have
     found = []
     for miles in radii:
+        if minimum_radius is not None and miles < minimum_radius:
+            continue
         found = [
             s
             for s in _today_counts(lat, lon, miles, today, timeout)
             if slugify(s["sci"]) in have
         ]
-        if len(found) >= target:
+        if radius_info is not None:
+            radius_info["miles"] = miles
+        if len(found) >= target and required.issubset(
+            slugify(row["sci"]) for row in found
+        ):
             break
-    return found[:target]
+    return found
 
 
 def species_for_station(

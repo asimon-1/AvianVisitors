@@ -53,6 +53,7 @@ DEFAULTS = {
     "bw_station_id": "",  # public BirdWeather station ID (use instead of zip)
     "bw_days": 7,  # BirdWeather lookback window, in days
     "bw_since_midnight": False,  # ZIP mode: only today's dated BirdWeather detections
+    "max_birds_displayed": 0,  # midnight ZIP mode: 0 = all, N = top N
     "bw_country": "us",  # geocoder country for the ZIP
     "hours": 24,
     "image": "",  # local PNG written by the shooter
@@ -153,7 +154,14 @@ def birdweather_signature_scope(cfg):
     return f"birdweather:zip:{cfg['bw_country']}:{value}:days:{cfg['bw_days']}"
 
 
-def fetch_species(cfg, auth=None, drawable=None):
+def fetch_species(
+    cfg,
+    auth=None,
+    drawable=None,
+    minimum_radius=None,
+    radius_info=None,
+    required_slugs=None,
+):
     """The species list the signature is built from: the BirdNET-Pi recent API
     by default, or BirdWeather detections from one station or near a ZIP when
     species_source = "birdweather"."""
@@ -165,11 +173,19 @@ def fetch_species(cfg, auth=None, drawable=None):
         if cfg.get("bw_since_midnight"):
             if kind != "zip":
                 raise ValueError("bw_since_midnight requires a BirdWeather ZIP")
+            radius_options = {}
+            if minimum_radius is not None:
+                radius_options["minimum_radius"] = minimum_radius
+            if radius_info is not None:
+                radius_options["radius_info"] = radius_info
+            if required_slugs is not None:
+                radius_options["required_slugs"] = required_slugs
             return birdweather.species_for_zip_since_midnight(
                 value,
                 country=cfg["bw_country"],
                 today=cfg.get("_bw_now") or datetime.now(),
                 **inventory,
+                **radius_options,
             )
         if kind == "station":
             return birdweather.species_for_station(
@@ -412,15 +428,89 @@ def load_state(path):
         return {"signature": None, "last_refresh": 0}
 
 
-def save_state(path, sig, when):
+def save_state(path, sig, when, midnight_species=None):
     path = os.path.expanduser(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = path + ".tmp"
+    data = {"signature": sig, "last_refresh": when}
+    if midnight_species is not None:
+        data["midnight_species"] = midnight_species
     with open(tmp, "w") as f:
-        json.dump({"signature": sig, "last_refresh": when}, f)
+        json.dump(data, f)
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)  # atomic: a power cut can't leave a half-written file
+
+
+def retain_midnight_species(current, state, scope, drawable=None):
+    """Keep birds found earlier today when the ZIP search radius contracts."""
+    current = sorted(current, key=lambda row: -(row.get("n") or 0))
+    saved = state.get("midnight_species")
+    if not isinstance(saved, dict) or saved.get("scope") != scope:
+        return current
+    previous = saved.get("species")
+    if not isinstance(previous, list):
+        return current
+    if drawable is None:
+        import birdweather
+
+        drawable = birdweather.drawable_slugs()
+
+    by_slug = {slugify(row["sci"]): dict(row) for row in current}
+    for row in previous:
+        if (
+            not isinstance(row, dict)
+            or not isinstance(row.get("sci"), str)
+            or not isinstance(row.get("com"), str)
+        ):
+            continue
+        slug = slugify(row["sci"])
+        if not slug or (drawable is not None and slug not in drawable):
+            continue
+        count = row.get("n")
+        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+            continue
+        if slug in by_slug:
+            by_slug[slug]["n"] = max(by_slug[slug]["n"], count)
+        else:
+            by_slug[slug] = dict(row)
+    return sorted(by_slug.values(), key=lambda row: -(row.get("n") or 0))
+
+
+def midnight_minimum_radius(state, scope):
+    """Keep the day's widest ZIP search so retained birds get fresh counts."""
+    saved = state.get("midnight_species")
+    if not isinstance(saved, dict) or saved.get("scope") != scope:
+        return None
+    import birdweather
+
+    radius = saved.get("radius")
+    if radius in birdweather.MIDNIGHT_RADII and type(radius) is int:
+        return radius
+    return None
+
+
+def midnight_required_slugs(state, scope):
+    """Find birds in old daily state while discovering its search radius."""
+    saved = state.get("midnight_species")
+    if not isinstance(saved, dict) or saved.get("scope") != scope:
+        return ()
+    if midnight_minimum_radius(state, scope) is not None or not isinstance(
+        saved.get("species"), list
+    ):
+        return ()
+    return tuple(
+        slugify(row["sci"])
+        for row in saved["species"]
+        if isinstance(row, dict) and isinstance(row.get("sci"), str)
+    )
+
+
+def max_birds_displayed(cfg):
+    value = cfg["max_birds_displayed"]
+    if type(value) is not int or value < 0:
+        raise ValueError("max_birds_displayed must be a nonnegative integer")
+    return value
 
 
 def in_quiet_hours(cfg, hour):
@@ -521,7 +611,11 @@ def obtain_image(cfg, species=None, bundle=None, *, capture=None):
 
 def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     now = time.time()
-    if cfg.get("species_source") == "birdweather" and cfg.get("bw_since_midnight"):
+    midnight_mode = cfg.get("species_source") == "birdweather" and cfg.get(
+        "bw_since_midnight"
+    )
+    max_birds = max_birds_displayed(cfg) if midnight_mode else 0
+    if midnight_mode:
         cfg = {**cfg, "_bw_now": datetime.fromtimestamp(now)}
     date_scope = ""
     title = cfg.get("shoot_title")
@@ -544,15 +638,46 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     except Exception as error:  # noqa: BLE001 - keep the prior panel image
         print(f"active bundle validation failed: {error}", file=sys.stderr)
         return False
-    if use_signature:
+    midnight_scope = None
+    midnight_species = None
+    radius_info = {}
+    if use_signature or midnight_mode:
         try:
+            if midnight_mode:
+                midnight_scope = birdweather_signature_scope(cfg)
+                minimum_radius = midnight_minimum_radius(state, midnight_scope)
+                radius_options = {
+                    "minimum_radius": minimum_radius,
+                    "radius_info": radius_info,
+                }
+                required_slugs = midnight_required_slugs(state, midnight_scope)
+                if required_slugs:
+                    radius_options["required_slugs"] = required_slugs
+            else:
+                minimum_radius = None
+                radius_options = {}
             species = fetch_species(
                 cfg,
                 _auth(cfg),
                 drawable=None if bundle is None else bundle.drawable_slugs,
+                **radius_options,
             )
+            if midnight_mode:
+                species = retain_midnight_species(
+                    species,
+                    state,
+                    midnight_scope,
+                    drawable=None if bundle is None else bundle.drawable_slugs,
+                )
+                midnight_species = {
+                    "scope": midnight_scope,
+                    "radius": radius_info.get("miles") or minimum_radius or 15,
+                    "species": species,
+                }
+                if max_birds:
+                    species = species[:max_birds]
             scope = (
-                birdweather_signature_scope(cfg)
+                midnight_scope or birdweather_signature_scope(cfg)
                 if cfg.get("species_source") == "birdweather"
                 else ""
             )
@@ -570,7 +695,23 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
                     ).encode()
                 ).hexdigest()[:16]
         except Exception as e:  # noqa: BLE001 - a failed source check is retried later
-            print(f"signature fetch failed: {e}", file=sys.stderr)  # treat as no change
+            print(f"signature fetch failed: {e}", file=sys.stderr)
+            if midnight_mode:
+                return False
+    if (
+        midnight_species is not None
+        and not preview
+        and midnight_species != state.get("midnight_species")
+    ):
+        # Keep the full daily list even when the panel does not refresh. A
+        # below-cap bird or a quiet-hours detection must survive a later
+        # radius contraction and become available if the cap increases.
+        save_state(
+            cfg["state"],
+            state.get("signature"),
+            state.get("last_refresh", 0),
+            midnight_species=midnight_species,
+        )
     heal_due = now - state.get("last_refresh", 0) >= cfg["heal_hours"] * 3600
     changed = (not use_signature) or (sig is not None and sig != state.get("signature"))
     if not force and not preview:
@@ -621,7 +762,13 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     except Exception as e:  # noqa: BLE001 - keep the prior panel image
         print(f"panel push failed: {e}", file=sys.stderr)
         return False
-    save_state(cfg["state"], sig if sig is not None else state.get("signature"), now)
+    extra_state = {"midnight_species": midnight_species} if midnight_mode else {}
+    save_state(
+        cfg["state"],
+        sig if sig is not None else state.get("signature"),
+        now,
+        **extra_state,
+    )
     print("panel updated")
     return True
 

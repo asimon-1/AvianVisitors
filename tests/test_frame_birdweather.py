@@ -306,6 +306,49 @@ class FrameBirdWeatherTests(unittest.TestCase):
             [call.args[3] for call in detections.call_args_list], [today, today]
         )
 
+    def test_zip_midnight_returns_every_drawable_species_in_selected_radius(self):
+        rows = [
+            {"sci": f"Bird {i}", "com": f"Bird {i}", "n": 20 - i} for i in range(11)
+        ]
+        with (
+            mock.patch.object(self.birdweather, "geocode", return_value=(1, 2)),
+            mock.patch.object(self.birdweather, "_today_counts", return_value=rows),
+        ):
+            actual = self.birdweather.species_for_zip_since_midnight(
+                "94107",
+                radii=(15,),
+                drawable={self.birdweather.slugify(row["sci"]) for row in rows},
+                today=datetime(2026, 12, 22, 15),
+            )
+        self.assertEqual(actual, rows)
+
+    def test_zip_midnight_finds_saved_bird_before_reusing_search_radius(self):
+        nearby = [
+            {"sci": f"Local bird {i}", "com": f"Local bird {i}", "n": 1}
+            for i in range(10)
+        ]
+        owl = {"sci": "Megascops asio", "com": "Eastern Screech-Owl", "n": 100}
+        radius_info = {}
+        with (
+            mock.patch.object(self.birdweather, "geocode", return_value=(1, 2)),
+            mock.patch.object(
+                self.birdweather, "_today_counts", side_effect=[nearby, nearby + [owl]]
+            ) as counts,
+        ):
+            rows = self.birdweather.species_for_zip_since_midnight(
+                "94107",
+                radii=(15, 30, 50),
+                drawable={
+                    self.birdweather.slugify(row["sci"]) for row in nearby + [owl]
+                },
+                required_slugs={"megascops-asio"},
+                radius_info=radius_info,
+                today=datetime(2026, 12, 22, 15),
+            )
+        self.assertEqual([call.args[2] for call in counts.call_args_list], [15, 30])
+        self.assertEqual(radius_info["miles"], 30)
+        self.assertIn(owl, rows)
+
     def test_zip_midnight_paginates_detections_and_rejects_stuck_cursor(self):
         pages = [
             {
@@ -384,6 +427,13 @@ class FrameDisplayTests(unittest.TestCase):
     def setUpClass(cls):
         cls.birdweather = load_module("birdweather", FRAME / "birdweather.py")
         modules = {"birdweather": cls.birdweather}
+        if importlib.util.find_spec("fcntl") is None:
+            modules["fcntl"] = types.ModuleType("fcntl")
+        if importlib.util.find_spec("PIL") is None:
+            pil = types.ModuleType("PIL")
+            for part in ("Image", "ImageChops", "ImageDraw"):
+                setattr(pil, part, types.ModuleType(f"PIL.{part}"))
+            modules["PIL"] = pil
         module_patch = mock.patch.dict(sys.modules, modules)
         module_patch.start()
         cls.addClassCleanup(module_patch.stop)
@@ -448,6 +498,421 @@ class FrameDisplayTests(unittest.TestCase):
             ),
         )
         self.assertNotEqual(yesterday, today)
+
+    def test_midnight_frame_keeps_earlier_species_and_resets_next_day(self):
+        import contextlib
+
+        owl = {"sci": "Megascops asio", "com": "Eastern Screech-Owl", "n": 1}
+        sparrow = {"sci": "Passer domesticus", "com": "House Sparrow", "n": 12}
+        bundle = types.SimpleNamespace(
+            drawable_slugs=frozenset({"megascops-asio", "passer-domesticus"}),
+            reference={"revision": "a" * 64},
+        )
+        rendered = []
+
+        def obtain(_cfg, species, _bundle, *, capture=None):
+            rendered.append([row["sci"] for row in species])
+            capture["species"] = species
+            return object()
+
+        with tempfile.TemporaryDirectory() as directory:
+            cfg = self.config(
+                zip="94107",
+                bw_since_midnight=True,
+                state=str(pathlib.Path(directory) / "state.json"),
+            )
+            bundle_runtime = types.ModuleType("bundle_runtime")
+            bundle_runtime.active_bundle = lambda _root: bundle
+            with (
+                mock.patch.dict(sys.modules, {"bundle_runtime": bundle_runtime}),
+                mock.patch.object(
+                    self.display,
+                    "fetch_species",
+                    side_effect=[[owl], [sparrow], [], []],
+                ),
+                mock.patch.object(self.display, "obtain_image", side_effect=obtain),
+                mock.patch.object(
+                    self.display, "fit_panel", side_effect=lambda image: image
+                ),
+                mock.patch.object(
+                    self.display,
+                    "mat_and_center",
+                    side_effect=lambda image, *_args: image,
+                ),
+                mock.patch.object(
+                    self.display, "zoom_panel", side_effect=lambda image, *_args: image
+                ),
+                mock.patch.object(self.display, "push_panel"),
+                mock.patch.object(
+                    self.display.time,
+                    "time",
+                    side_effect=[
+                        datetime(2026, 12, 22, 0, 30).timestamp(),
+                        datetime(2026, 12, 22, 8).timestamp(),
+                        datetime(2026, 12, 22, 9).timestamp(),
+                        datetime(2026, 12, 23, 8).timestamp(),
+                    ],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                self.assertTrue(self.display.run(cfg, force=True))
+                self.assertTrue(self.display.run(cfg, force=True, use_signature=False))
+                self.assertTrue(self.display.run(cfg, force=True))
+                self.assertTrue(self.display.run(cfg, force=True))
+            self.assertEqual(
+                rendered,
+                [
+                    ["Megascops asio"],
+                    ["Passer domesticus", "Megascops asio"],
+                    ["Passer domesticus", "Megascops asio"],
+                    [],
+                ],
+            )
+
+    def test_midnight_display_limit_keeps_hidden_birds_for_later(self):
+        import contextlib
+
+        sparrow = {"sci": "Passer domesticus", "com": "House Sparrow", "n": 12}
+        robin = {"sci": "Turdus migratorius", "com": "American Robin", "n": 8}
+        owl = {"sci": "Megascops asio", "com": "Eastern Screech-Owl", "n": 1}
+        gull = {"sci": "Larus argentatus", "com": "Herring Gull", "n": 2}
+        bundle = types.SimpleNamespace(
+            drawable_slugs=frozenset(
+                {
+                    "passer-domesticus",
+                    "turdus-migratorius",
+                    "megascops-asio",
+                    "larus-argentatus",
+                }
+            ),
+            reference={"revision": "a" * 64},
+        )
+        rendered = []
+
+        def obtain(_cfg, species, _bundle, *, capture=None):
+            rendered.append([row["sci"] for row in species])
+            capture["species"] = species
+            return object()
+
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = pathlib.Path(directory) / "state.json"
+            cfg = self.config(
+                zip="94107",
+                bw_since_midnight=True,
+                max_birds_displayed=2,
+                state=str(state_path),
+            )
+            bundle_runtime = types.ModuleType("bundle_runtime")
+            bundle_runtime.active_bundle = lambda _root: bundle
+            with (
+                mock.patch.dict(sys.modules, {"bundle_runtime": bundle_runtime}),
+                mock.patch.object(
+                    self.display,
+                    "fetch_species",
+                    side_effect=[
+                        [robin, sparrow],
+                        [sparrow, robin, owl],
+                        [sparrow, robin, owl, gull],
+                        [sparrow, robin],
+                        [sparrow, robin],
+                        [],
+                    ],
+                ),
+                mock.patch.object(self.display, "obtain_image", side_effect=obtain),
+                mock.patch.object(
+                    self.display, "fit_panel", side_effect=lambda image: image
+                ),
+                mock.patch.object(
+                    self.display,
+                    "mat_and_center",
+                    side_effect=lambda image, *_args: image,
+                ),
+                mock.patch.object(
+                    self.display, "zoom_panel", side_effect=lambda image, *_args: image
+                ),
+                mock.patch.object(self.display, "push_panel") as push,
+                mock.patch.object(
+                    self.display.time,
+                    "time",
+                    side_effect=[
+                        datetime(2026, 12, 22, 0, 30).timestamp(),
+                        datetime(2026, 12, 22, 1).timestamp(),
+                        datetime(2026, 12, 22, 2).timestamp(),
+                        datetime(2026, 12, 22, 3).timestamp(),
+                        datetime(2026, 12, 22, 4).timestamp(),
+                        datetime(2026, 12, 23, 1).timestamp(),
+                    ],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                self.assertTrue(self.display.run(cfg))
+                first = self.display.load_state(str(state_path))
+                self.assertTrue(self.display.run(cfg))
+                skipped = self.display.load_state(str(state_path))
+                self.assertEqual(push.call_count, 1)
+                self.assertEqual(skipped["signature"], first["signature"])
+                self.assertEqual(skipped["last_refresh"], first["last_refresh"])
+                self.assertEqual(len(skipped["midnight_species"]["species"]), 3)
+
+                with mock.patch.object(
+                    self.display, "in_quiet_hours", return_value=True
+                ):
+                    self.assertTrue(self.display.run(cfg))
+                quiet = self.display.load_state(str(state_path))
+                self.assertEqual(push.call_count, 1)
+                self.assertEqual(quiet["signature"], first["signature"])
+                self.assertEqual(quiet["last_refresh"], first["last_refresh"])
+                self.assertEqual(len(quiet["midnight_species"]["species"]), 4)
+
+                cfg["max_birds_displayed"] = 0
+                self.assertTrue(self.display.run(cfg))
+                cfg["max_birds_displayed"] = 1
+                self.assertTrue(self.display.run(cfg, force=True, use_signature=False))
+                cfg["max_birds_displayed"] = 0
+                self.assertTrue(self.display.run(cfg))
+
+            self.assertEqual(
+                rendered,
+                [
+                    ["Passer domesticus", "Turdus migratorius"],
+                    [
+                        "Passer domesticus",
+                        "Turdus migratorius",
+                        "Larus argentatus",
+                        "Megascops asio",
+                    ],
+                    ["Passer domesticus"],
+                    [],
+                ],
+            )
+            self.assertEqual(push.call_count, 4)
+            self.assertEqual(
+                self.display.load_state(str(state_path))["midnight_species"]["species"],
+                [],
+            )
+
+    def test_midnight_top_bird_refreshes_counts_at_previous_radius(self):
+        locals_ = [
+            {"sci": f"Local bird {i}", "com": f"Local bird {i}", "n": 10}
+            for i in range(10)
+        ]
+        owl = {"sci": "Megascops asio", "com": "Eastern Screech-Owl", "n": 1}
+        heard_later = {**owl, "n": 100}
+        first_local = locals_[:9]
+        first_wide = first_local + [owl]
+        second_wide = locals_ + [heard_later]
+        bundle = types.SimpleNamespace(
+            drawable_slugs=frozenset(
+                self.birdweather.slugify(row["sci"]) for row in second_wide
+            ),
+            reference={"revision": "a" * 64},
+        )
+        searched = []
+        rendered = []
+
+        def counts(_lat, _lon, miles, _today, _timeout):
+            searched.append(miles)
+            return [first_local, first_wide, second_wide][len(searched) - 1]
+
+        def obtain(_cfg, species, _bundle, *, capture=None):
+            rendered.append([row["sci"] for row in species])
+            capture["species"] = species
+            return object()
+
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = pathlib.Path(directory) / "state.json"
+            cfg = self.config(
+                zip="94107",
+                bw_since_midnight=True,
+                max_birds_displayed=1,
+                state=str(state_path),
+            )
+            bundle_runtime = types.ModuleType("bundle_runtime")
+            bundle_runtime.active_bundle = lambda _root: bundle
+            with (
+                mock.patch.dict(sys.modules, {"bundle_runtime": bundle_runtime}),
+                mock.patch.object(self.birdweather, "geocode", return_value=(1, 2)),
+                mock.patch.object(
+                    self.birdweather, "_today_counts", side_effect=counts
+                ),
+                mock.patch.object(self.display, "obtain_image", side_effect=obtain),
+                mock.patch.object(
+                    self.display, "fit_panel", side_effect=lambda image: image
+                ),
+                mock.patch.object(
+                    self.display,
+                    "mat_and_center",
+                    side_effect=lambda image, *_args: image,
+                ),
+                mock.patch.object(
+                    self.display, "zoom_panel", side_effect=lambda image, *_args: image
+                ),
+                mock.patch.object(self.display, "push_panel"),
+                mock.patch.object(
+                    self.display.time,
+                    "time",
+                    side_effect=[
+                        datetime(2026, 12, 22, 1).timestamp(),
+                        datetime(2026, 12, 22, 8).timestamp(),
+                    ],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                self.assertTrue(self.display.run(cfg, force=True))
+                self.assertTrue(self.display.run(cfg, force=True))
+
+            self.assertEqual(searched, [15, 30, 30])
+            self.assertEqual(rendered, [["Local bird 0"], ["Megascops asio"]])
+            saved = self.display.load_state(str(state_path))["midnight_species"]
+            self.assertEqual(saved["radius"], 30)
+            self.assertEqual(saved["species"][0]["sci"], "Megascops asio")
+
+    def test_midnight_radius_resets_with_scope_and_handles_old_state(self):
+        scope = "birdweather:zip:us:94107:today:2026-12-22"
+        old_state = {
+            "midnight_species": {
+                "scope": scope,
+                "species": [
+                    {"sci": "Megascops asio", "com": "Eastern Screech-Owl", "n": 1}
+                ],
+            }
+        }
+        self.assertIsNone(self.display.midnight_minimum_radius(old_state, scope))
+        self.assertEqual(
+            self.display.midnight_required_slugs(old_state, scope),
+            ("megascops-asio",),
+        )
+        self.assertEqual(
+            self.display.midnight_required_slugs(
+                {"midnight_species": {"scope": scope, "species": []}}, scope
+            ),
+            (),
+        )
+        self.assertIsNone(
+            self.display.midnight_minimum_radius(
+                old_state, "birdweather:zip:us:94107:today:2026-12-23"
+            )
+        )
+        self.assertIsNone(
+            self.display.midnight_minimum_radius(
+                old_state, "birdweather:zip:us:21402:today:2026-12-22"
+            )
+        )
+        self.assertIsNone(
+            self.display.midnight_minimum_radius(
+                old_state, "birdweather:zip:ca:94107:today:2026-12-22"
+            )
+        )
+
+    def test_display_limit_rejects_non_integer_and_negative_values(self):
+        for value in (True, -1, 1.5, "2", None):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.display.run(
+                    self.config(
+                        zip="94107",
+                        bw_since_midnight=True,
+                        max_birds_displayed=value,
+                    )
+                )
+
+    def test_midnight_fetch_survives_render_failure_without_marking_panel_updated(self):
+        import contextlib
+
+        owl = {"sci": "Megascops asio", "com": "Eastern Screech-Owl", "n": 1}
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = pathlib.Path(directory) / "state.json"
+            state_path.write_text(
+                json.dumps({"signature": "old", "last_refresh": 123}),
+                encoding="utf-8",
+            )
+            cfg = self.config(
+                zip="94107",
+                bw_since_midnight=True,
+                max_birds_displayed=1,
+                state=str(state_path),
+            )
+            bundle_runtime = types.ModuleType("bundle_runtime")
+            bundle_runtime.active_bundle = lambda _root: None
+            with (
+                mock.patch.dict(sys.modules, {"bundle_runtime": bundle_runtime}),
+                mock.patch.object(self.display, "fetch_species", return_value=[owl]),
+                mock.patch.object(
+                    self.display,
+                    "obtain_image",
+                    side_effect=RuntimeError("render failed"),
+                ),
+                mock.patch.object(self.display, "push_panel") as push,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                self.assertFalse(self.display.run(cfg, force=True))
+            push.assert_not_called()
+            saved = self.display.load_state(str(state_path))
+            self.assertEqual(saved["signature"], "old")
+            self.assertEqual(saved["last_refresh"], 123)
+            self.assertEqual(saved["midnight_species"]["species"], [owl])
+
+    def test_midnight_retention_respects_zip_country_and_active_bundle(self):
+        owl = {"sci": "Megascops asio", "com": "Eastern Screech-Owl", "n": 1}
+        cfg = self.config(
+            zip="94107",
+            bw_country="us",
+            bw_since_midnight=True,
+            _bw_now=datetime(2026, 12, 22, 8),
+        )
+        scope = self.display.birdweather_signature_scope(cfg)
+        state = {"midnight_species": {"scope": scope, "species": [owl]}}
+
+        self.assertEqual(
+            self.display.retain_midnight_species([], state, scope, {"megascops-asio"}),
+            [owl],
+        )
+        for changed in ({"zip": "94108"}, {"bw_country": "ca"}):
+            with self.subTest(changed=changed):
+                other_scope = self.display.birdweather_signature_scope(
+                    {**cfg, **changed}
+                )
+                self.assertEqual(
+                    self.display.retain_midnight_species([], state, other_scope), []
+                )
+        self.assertEqual(
+            self.display.retain_midnight_species([], state, scope, set()), []
+        )
+        with mock.patch.object(
+            self.birdweather,
+            "drawable_slugs",
+            return_value={"passer-domesticus"},
+        ):
+            self.assertEqual(self.display.retain_midnight_species([], state, scope), [])
+
+    def test_midnight_fetch_failure_leaves_previous_frame_in_place(self):
+        import contextlib
+
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = pathlib.Path(directory) / "state.json"
+            initial = {"signature": "old", "last_refresh": 1}
+            state_path.write_text(json.dumps(initial), encoding="utf-8")
+            cfg = self.config(
+                zip="94107", bw_since_midnight=True, state=str(state_path)
+            )
+            bundle_runtime = types.ModuleType("bundle_runtime")
+            bundle_runtime.active_bundle = lambda _root: None
+            with (
+                mock.patch.dict(sys.modules, {"bundle_runtime": bundle_runtime}),
+                mock.patch.object(
+                    self.display,
+                    "fetch_species",
+                    side_effect=RuntimeError("BirdWeather offline"),
+                ),
+                mock.patch.object(self.display, "obtain_image") as render,
+                mock.patch.object(self.display, "push_panel") as push,
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                self.assertFalse(self.display.run(cfg, force=True))
+            render.assert_not_called()
+            push.assert_not_called()
+            self.assertEqual(
+                json.loads(state_path.read_text(encoding="utf-8")), initial
+            )
 
     def test_display_rejects_ambiguous_or_missing_birdweather_locator(self):
         for cfg in (self.config(), self.config(zip="94107", bw_station_id="314")):
