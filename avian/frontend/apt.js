@@ -10,11 +10,10 @@
   // equivalent to a global cache purge for /avian/api/cutout.php.
   // caches.default.delete() in the worker only affects one colo at a time,
   // so a versioned URL is the only reliable way to invalidate everywhere.
-  var IMG_VERSION = 'r12'; // r12: 84 eastern NA birds (PR #23) refined + re-cut. r11: full library restyle: every species re-rendered
-  // with clean cutouts, so drop every cached copy.
+  var IMG_VERSION = 'r13'; // r13: Central North America artwork pack replaces and expands included illustrations.
   // Keep table and one-off art revisions separate from the library-wide
   // versions above. A corrected species should not evict every bird image.
-  var TABLE_VERSION = 'r13';
+  var TABLE_VERSION = 'r14';
   var BUNDLE_ASSETS_MAX_BYTES = 32 * 1024 * 1024;
   var BUNDLE_ASSETS_MAX_POSES = 10000;
   var BUNDLE_SCIENTIFIC_SLUG_MAX = 163;
@@ -30,9 +29,7 @@
     included: true,
     name: 'Japanese Woodblock'
   };
-  var ART_REVISIONS = {
-    'aphelocoma-woodhouseii': 'anatomy-1'
-  };
+  var ART_REVISIONS = {};
   function artRevision(sci, fallback) {
     return ART_REVISIONS[slugify(String(sci || ''))] || fallback;
   }
