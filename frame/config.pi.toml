@@ -1,0 +1,20 @@
+# birdframe-mode: birdweather
+species_source = "birdweather"
+# AvianVisitors frame, BirdWeather mode: renders the top birds near a ZIP.
+zip = "20882"
+bw_country = "us"    # geocoder country for the ZIP
+bw_days = 7          # BirdWeather lookback window, in days
+shoot = true         # this Pi renders the collage
+shoot_title = "Gaithersburg · {date}"
+shoot_subtitle = "Today's Visitors"
+bird_names = true
+rotate = 90          # flip to 270 if the frame hangs the other way up
+saturation = 0.6
+opening = 1
+zoom = 1.2
+bw_since_midnight = true
+max_birds_displayed = 12
+max_birds_added_per_render = 1
+bundle_root = "/home/birdnet/.birdframe/bundles-uploaded"
+fifo_rotation = true
+daily_start_hour = 1
