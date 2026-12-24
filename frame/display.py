@@ -53,7 +53,8 @@ DEFAULTS = {
     "bw_station_id": "",  # public BirdWeather station ID (use instead of zip)
     "bw_days": 7,  # BirdWeather lookback window, in days
     "bw_since_midnight": False,  # ZIP mode: only today's dated BirdWeather detections
-    "max_birds_displayed": 0,  # midnight ZIP mode: 0 = all, N = top N
+    "max_birds_displayed": 0,
+    "max_birds_added_per_render": 1,
     "bw_country": "us",  # geocoder country for the ZIP
     "hours": 24,
     "image": "",  # local PNG written by the shooter
@@ -121,6 +122,21 @@ def signature(species, scope=""):
     items = sorted((slugify(s["sci"]), _bucket(int(s.get("n") or 1))) for s in species)
     material = [scope, items] if scope else items
     return hashlib.sha256(json.dumps(material).encode()).hexdigest()[:16]
+
+
+def panel_signature(species, scope, bundle):
+    sig = signature(species, scope)
+    if bundle is not None:
+        sig = hashlib.sha256(
+            (
+                sig
+                + ":"
+                + bundle.reference.get(
+                    "selection_revision", bundle.reference["revision"]
+                )
+            ).encode()
+        ).hexdigest()[:16]
+    return sig
 
 
 def birdweather_locator(cfg):
@@ -428,13 +444,15 @@ def load_state(path):
         return {"signature": None, "last_refresh": 0}
 
 
-def save_state(path, sig, when, midnight_species=None):
+def save_state(path, sig, when, midnight_species=None, displayed_species=None):
     path = os.path.expanduser(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = path + ".tmp"
     data = {"signature": sig, "last_refresh": when}
     if midnight_species is not None:
         data["midnight_species"] = midnight_species
+    if displayed_species is not None:
+        data["displayed_species"] = displayed_species
     with open(tmp, "w") as f:
         json.dump(data, f)
         f.flush()
@@ -511,6 +529,60 @@ def max_birds_displayed(cfg):
     if type(value) is not int or value < 0:
         raise ValueError("max_birds_displayed must be a nonnegative integer")
     return value
+
+
+def max_birds_added_per_render(cfg):
+    value = cfg["max_birds_added_per_render"]
+    if type(value) is not int or value < 0:
+        raise ValueError("max_birds_added_per_render must be a nonnegative integer")
+    return value
+
+
+def select_midnight_species(species, state, scope, max_new, max_total):
+    saved = state.get("displayed_species")
+    previous = (
+        saved.get("slugs")
+        if isinstance(saved, dict) and saved.get("scope") == scope
+        else []
+    )
+    if not isinstance(previous, list):
+        previous = []
+    by_slug = {slugify(row["sci"]): row for row in species}
+    displayed = {slug for slug in previous if isinstance(slug, str) and slug in by_slug}
+    room = max_total - len(displayed) if max_total else len(species)
+    if not max_new:
+        max_new = len(species)
+    additions = 0
+    for row in species:
+        slug = slugify(row["sci"])
+        if slug not in displayed and additions < max_new and additions < room:
+            displayed.add(slug)
+            additions += 1
+    return [row for row in species if slugify(row["sci"]) in displayed]
+
+
+def infer_legacy_displayed(state, scope, signature_scope, bundle, midnight):
+    saved = state.get("midnight_species")
+    last_refresh = state.get("last_refresh", 0)
+    if (
+        "displayed_species" in state
+        or not isinstance(saved, dict)
+        or saved.get("scope") != scope
+        or not isinstance(saved.get("species"), list)
+        or not isinstance(last_refresh, (int, float))
+        or last_refresh < midnight
+    ):
+        return None
+    rows = saved["species"]
+    if any(
+        not isinstance(row, dict) or not isinstance(row.get("sci"), str) for row in rows
+    ):
+        return None
+    for count in range(len(rows) + 1):
+        prefix = rows[:count]
+        if panel_signature(prefix, signature_scope, bundle) == state.get("signature"):
+            return {"scope": scope, "slugs": [slugify(row["sci"]) for row in prefix]}
+    return None
 
 
 def in_quiet_hours(cfg, hour):
@@ -615,6 +687,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         "bw_since_midnight"
     )
     max_birds = max_birds_displayed(cfg) if midnight_mode else 0
+    max_new_birds = max_birds_added_per_render(cfg) if midnight_mode else 0
     if midnight_mode:
         cfg = {**cfg, "_bw_now": datetime.fromtimestamp(now)}
     date_scope = ""
@@ -645,6 +718,21 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         try:
             if midnight_mode:
                 midnight_scope = birdweather_signature_scope(cfg)
+                signature_scope = midnight_scope
+                if date_scope:
+                    signature_scope += f"|{date_scope}"
+                selection_state = state
+                legacy_displayed = infer_legacy_displayed(
+                    state,
+                    midnight_scope,
+                    signature_scope,
+                    bundle,
+                    cfg["_bw_now"]
+                    .replace(hour=0, minute=0, second=0, microsecond=0)
+                    .timestamp(),
+                )
+                if legacy_displayed is not None:
+                    selection_state = {**state, "displayed_species": legacy_displayed}
                 minimum_radius = midnight_minimum_radius(state, midnight_scope)
                 radius_options = {
                     "minimum_radius": minimum_radius,
@@ -674,8 +762,9 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
                     "radius": radius_info.get("miles") or minimum_radius or 15,
                     "species": species,
                 }
-                if max_birds:
-                    species = species[:max_birds]
+                species = select_midnight_species(
+                    species, selection_state, midnight_scope, max_new_birds, max_birds
+                )
             scope = (
                 midnight_scope or birdweather_signature_scope(cfg)
                 if cfg.get("species_source") == "birdweather"
@@ -683,17 +772,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
             )
             if date_scope:
                 scope += f"|{date_scope}"
-            sig = signature(species, scope)
-            if bundle is not None:
-                sig = hashlib.sha256(
-                    (
-                        sig
-                        + ":"
-                        + bundle.reference.get(
-                            "selection_revision", bundle.reference["revision"]
-                        )
-                    ).encode()
-                ).hexdigest()[:16]
+            sig = panel_signature(species, scope, bundle)
         except Exception as e:  # noqa: BLE001 - a failed source check is retried later
             print(f"signature fetch failed: {e}", file=sys.stderr)
             if midnight_mode:
@@ -711,6 +790,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
             state.get("signature"),
             state.get("last_refresh", 0),
             midnight_species=midnight_species,
+            displayed_species=state.get("displayed_species"),
         )
     heal_due = now - state.get("last_refresh", 0) >= cfg["heal_hours"] * 3600
     changed = (not use_signature) or (sig is not None and sig != state.get("signature"))
@@ -734,17 +814,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
             )
             if date_scope:
                 scope += f"|{date_scope}"
-            sig = signature(capture["species"], scope)
-            if bundle is not None:
-                sig = hashlib.sha256(
-                    (
-                        sig
-                        + ":"
-                        + bundle.reference.get(
-                            "selection_revision", bundle.reference["revision"]
-                        )
-                    ).encode()
-                ).hexdigest()[:16]
+            sig = panel_signature(capture["species"], scope, bundle)
     except Exception as e:  # noqa: BLE001 - keep the prior panel image
         print(f"could not get image: {e}", file=sys.stderr)  # keep last panel image
         return False
@@ -762,7 +832,19 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     except Exception as e:  # noqa: BLE001 - keep the prior panel image
         print(f"panel push failed: {e}", file=sys.stderr)
         return False
-    extra_state = {"midnight_species": midnight_species} if midnight_mode else {}
+    extra_state = (
+        {
+            "midnight_species": midnight_species,
+            "displayed_species": {
+                "scope": midnight_scope,
+                "slugs": [
+                    slugify(row["sci"]) for row in capture.get("species", species)
+                ],
+            },
+        }
+        if midnight_mode
+        else {}
+    )
     save_state(
         cfg["state"],
         sig if sig is not None else state.get("signature"),

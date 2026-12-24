@@ -519,6 +519,7 @@ class FrameDisplayTests(unittest.TestCase):
             cfg = self.config(
                 zip="94107",
                 bw_since_midnight=True,
+                max_birds_added_per_render=0,
                 state=str(pathlib.Path(directory) / "state.json"),
             )
             bundle_runtime = types.ModuleType("bundle_runtime")
@@ -600,6 +601,7 @@ class FrameDisplayTests(unittest.TestCase):
                 zip="94107",
                 bw_since_midnight=True,
                 max_birds_displayed=2,
+                max_birds_added_per_render=10,
                 state=str(state_path),
             )
             bundle_runtime = types.ModuleType("bundle_runtime")
@@ -681,7 +683,12 @@ class FrameDisplayTests(unittest.TestCase):
                         "Larus argentatus",
                         "Megascops asio",
                     ],
-                    ["Passer domesticus"],
+                    [
+                        "Passer domesticus",
+                        "Turdus migratorius",
+                        "Larus argentatus",
+                        "Megascops asio",
+                    ],
                     [],
                 ],
             )
@@ -724,7 +731,7 @@ class FrameDisplayTests(unittest.TestCase):
             cfg = self.config(
                 zip="94107",
                 bw_since_midnight=True,
-                max_birds_displayed=1,
+                max_birds_displayed=0,
                 state=str(state_path),
             )
             bundle_runtime = types.ModuleType("bundle_runtime")
@@ -762,10 +769,214 @@ class FrameDisplayTests(unittest.TestCase):
                 self.assertTrue(self.display.run(cfg, force=True))
 
             self.assertEqual(searched, [15, 30, 30])
-            self.assertEqual(rendered, [["Local bird 0"], ["Megascops asio"]])
+            self.assertEqual(
+                rendered, [["Local bird 0"], ["Megascops asio", "Local bird 0"]]
+            )
             saved = self.display.load_state(str(state_path))["midnight_species"]
             self.assertEqual(saved["radius"], 30)
             self.assertEqual(saved["species"][0]["sci"], "Megascops asio")
+
+    def test_midnight_additions_commit_only_after_panel_success(self):
+        birds = [
+            {"sci": name, "com": name, "n": count}
+            for name, count in (("Bird A", 3), ("Bird B", 2), ("Bird C", 1))
+        ]
+        b_louder = {**birds[1], "n": 4}
+        c_louder = {**birds[2], "n": 5}
+        seen = []
+
+        def obtain(_cfg, species, _bundle, *, capture=None):
+            seen.append([row["sci"] for row in species])
+            capture["species"] = species
+            return object()
+
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = pathlib.Path(directory) / "state.json"
+            cfg = self.config(
+                zip="94107", bw_since_midnight=True, state=str(state_path)
+            )
+            bundle_runtime = types.ModuleType("bundle_runtime")
+            bundle_runtime.active_bundle = lambda _root: None
+            with (
+                mock.patch.dict(sys.modules, {"bundle_runtime": bundle_runtime}),
+                mock.patch.object(
+                    self.display,
+                    "fetch_species",
+                    side_effect=[
+                        birds,
+                        [b_louder, birds[0], birds[2]],
+                        [c_louder, b_louder, birds[0]],
+                        [c_louder, b_louder, birds[0]],
+                        [c_louder, b_louder, birds[0]],
+                        [c_louder, b_louder, birds[0]],
+                        [c_louder],
+                    ],
+                ),
+                mock.patch.object(self.display, "obtain_image", side_effect=obtain),
+                mock.patch.object(
+                    self.display, "fit_panel", side_effect=lambda img: img
+                ),
+                mock.patch.object(
+                    self.display, "mat_and_center", side_effect=lambda img, *_: img
+                ),
+                mock.patch.object(
+                    self.display, "zoom_panel", side_effect=lambda img, *_: img
+                ),
+                mock.patch.object(
+                    self.display, "quantize_spectra6", return_value=mock.Mock()
+                ),
+                mock.patch.object(
+                    self.display,
+                    "push_panel",
+                    side_effect=[None, None, RuntimeError("panel"), None, None],
+                ) as push,
+                mock.patch.object(
+                    self.display,
+                    "in_quiet_hours",
+                    side_effect=[False, False, False, True, False, False],
+                ),
+                mock.patch.object(
+                    self.display.time,
+                    "time",
+                    side_effect=[
+                        datetime(2026, 12, 22, hour).timestamp()
+                        for hour in (1, 2, 3, 4, 5, 6)
+                    ]
+                    + [datetime(2026, 12, 23, 1).timestamp()],
+                ),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                self.assertTrue(self.display.run(cfg))
+                self.assertEqual(
+                    self.display.load_state(str(state_path))["displayed_species"][
+                        "slugs"
+                    ],
+                    ["bird-a"],
+                )
+                self.assertTrue(self.display.run(cfg))
+                self.assertEqual(
+                    self.display.load_state(str(state_path))["displayed_species"][
+                        "slugs"
+                    ],
+                    ["bird-b", "bird-a"],
+                )
+                self.assertTrue(
+                    self.display.run(
+                        cfg, preview=str(pathlib.Path(directory) / "preview.png")
+                    )
+                )
+                self.assertFalse(self.display.run(cfg))
+                self.assertTrue(self.display.run(cfg))
+                self.assertEqual(
+                    self.display.load_state(str(state_path))["displayed_species"][
+                        "slugs"
+                    ],
+                    ["bird-b", "bird-a"],
+                )
+                self.assertTrue(self.display.run(cfg))
+                self.assertEqual(
+                    self.display.load_state(str(state_path))["displayed_species"][
+                        "slugs"
+                    ],
+                    ["bird-c", "bird-b", "bird-a"],
+                )
+                self.assertTrue(self.display.run(cfg))
+                self.assertEqual(
+                    self.display.load_state(str(state_path))["displayed_species"][
+                        "slugs"
+                    ],
+                    ["bird-c"],
+                )
+            self.assertEqual(push.call_count, 5)
+            self.assertEqual(
+                seen,
+                [
+                    ["Bird A"],
+                    ["Bird B", "Bird A"],
+                    ["Bird C", "Bird B", "Bird A"],
+                    ["Bird C", "Bird B", "Bird A"],
+                    ["Bird C", "Bird B", "Bird A"],
+                    ["Bird C"],
+                ],
+            )
+
+    def test_existing_panel_birds_survive_upgrade_when_signature_matches(self):
+        birds = [
+            {"sci": name, "com": name, "n": count}
+            for name, count in (("Bird A", 3), ("Bird B", 2), ("Bird C", 1))
+        ]
+        now = datetime(2026, 12, 22, 2)
+        rendered = []
+        bundle = types.SimpleNamespace(
+            drawable_slugs=frozenset({"bird-a", "bird-b", "bird-c"}),
+            reference={"revision": "a" * 64},
+        )
+        bundle_runtime = types.ModuleType("bundle_runtime")
+        bundle_runtime.active_bundle = lambda _root: bundle
+
+        def obtain(_cfg, species, _bundle, *, capture=None):
+            rendered.append([row["sci"] for row in species])
+            capture["species"] = species
+            return object()
+
+        with tempfile.TemporaryDirectory() as directory:
+            state_path = pathlib.Path(directory) / "state.json"
+            cfg = self.config(
+                zip="94107",
+                bw_since_midnight=True,
+                shoot_title="Birds {date}",
+                state=str(state_path),
+            )
+            scope = self.display.birdweather_signature_scope({**cfg, "_bw_now": now})
+            signature_scope = scope + "|title-date:December 22, 2026"
+            for previous_signature, expected in (
+                (
+                    self.display.panel_signature(birds[:2], signature_scope, bundle),
+                    ["Bird A", "Bird B", "Bird C"],
+                ),
+                ("different", ["Bird A"]),
+            ):
+                with self.subTest(previous_signature=previous_signature):
+                    state_path.write_text(
+                        json.dumps(
+                            {
+                                "signature": previous_signature,
+                                "last_refresh": datetime(2026, 12, 22, 1).timestamp(),
+                                "midnight_species": {"scope": scope, "species": birds},
+                            }
+                        ),
+                        encoding="utf-8",
+                    )
+                    with (
+                        mock.patch.dict(
+                            sys.modules, {"bundle_runtime": bundle_runtime}
+                        ),
+                        mock.patch.object(
+                            self.display, "fetch_species", return_value=birds
+                        ),
+                        mock.patch.object(
+                            self.display, "obtain_image", side_effect=obtain
+                        ),
+                        mock.patch.object(
+                            self.display, "fit_panel", side_effect=lambda img: img
+                        ),
+                        mock.patch.object(
+                            self.display,
+                            "mat_and_center",
+                            side_effect=lambda img, *_: img,
+                        ),
+                        mock.patch.object(
+                            self.display, "zoom_panel", side_effect=lambda img, *_: img
+                        ),
+                        mock.patch.object(self.display, "push_panel"),
+                        mock.patch.object(
+                            self.display.time, "time", return_value=now.timestamp()
+                        ),
+                        contextlib.redirect_stdout(io.StringIO()),
+                    ):
+                        self.assertTrue(self.display.run(cfg))
+                    self.assertEqual(rendered.pop(), expected)
 
     def test_midnight_radius_resets_with_scope_and_handles_old_state(self):
         scope = "birdweather:zip:us:94107:today:2026-12-22"
@@ -812,6 +1023,17 @@ class FrameDisplayTests(unittest.TestCase):
                         zip="94107",
                         bw_since_midnight=True,
                         max_birds_displayed=value,
+                    )
+                )
+
+    def test_addition_limit_rejects_non_integer_and_negative_values(self):
+        for value in (True, -1, 1.5, "2", None):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                self.display.run(
+                    self.config(
+                        zip="94107",
+                        bw_since_midnight=True,
+                        max_birds_added_per_render=value,
                     )
                 )
 
